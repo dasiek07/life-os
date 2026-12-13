@@ -1,0 +1,233 @@
+'use strict';
+/* ==========================================================================
+   LIFE OS — core: helpers, record store, rendering, events, drawer, toast
+   Every piece of data is a "record" { id, type, u(updated ms), ... }.
+   Records merge by id (newest u wins), so devices can sync safely.
+   ========================================================================== */
+
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const pad = n => String(n).padStart(2, '0');
+const MON = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MON3 = MON.map(m => m.slice(0, 3));
+const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const DAY3 = DAYS.map(d => d.slice(0, 3));
+const DS = ['S','M','T','W','T','F','S'];
+const dkey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => dkey(new Date());
+const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+const addDays = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return dkey(d); };
+const diffDays = (k, from = today()) => Math.round((parseKey(k) - parseKey(from)) / 864e5);
+const keyOf = ms => dkey(new Date(ms));
+const weekStart = k => addDays(k, -((parseKey(k).getDay() + 6) % 7)); // Monday
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const toMin = s => { if (!s) return null; const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+const fromMin = m => pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60);
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const dur = m => { m = Math.max(0, Math.round(m || 0)); const h = Math.floor(m / 60); return h ? (m % 60 ? `${h}h ${pad(m % 60)}m` : `${h}h`) : `${m}m`; };
+const num = v => Math.round(v || 0).toLocaleString('en-US');
+const dec = (v, d = 2) => (Math.round((+v || 0) * 10 ** d) / 10 ** d).toLocaleString('en-US', { maximumFractionDigits: d });
+const plural = (n, w, p) => `${n} ${n === 1 ? w : (p || w + 's')}`;
+const fmtDate = (k, o = {}) => {
+  const d = parseKey(k), y = o.year || d.getFullYear() !== new Date().getFullYear();
+  return `${o.day === false ? '' : DAY3[d.getDay()] + ', '}${MON3[d.getMonth()]} ${d.getDate()}${y ? ' ' + d.getFullYear() : ''}`;
+};
+const relDay = k => {
+  const x = diffDays(k);
+  if (x === 0) return 'Today'; if (x === 1) return 'Tomorrow'; if (x === -1) return 'Yesterday';
+  if (x > 1 && x < 7) return DAYS[parseKey(k).getDay()];
+  return fmtDate(k, { day: false });
+};
+const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
+const monthKey = k => k.slice(0, 7);
+
+/* ---------- store ---------- */
+const KEY = 'lifeos.v5', LKEY = 'lifeos.local';
+let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 5 && s.recs) return s; } catch (e) {} return { v: 5, recs: {} }; })();
+// L = this device only (timer, open tab, view choices) — never synced
+const L = (() => { let l; try { l = JSON.parse(localStorage.getItem(LKEY)); } catch (e) {} l = l || {}; if (!l.dev) l.dev = uid(); return l; })();
+let lsT, WIPE = false; // WIPE: the device is being erased, never write again
+const saveL = () => { clearTimeout(lsT); lsT = setTimeout(() => { if (WIPE) return; try { localStorage.setItem(LKEY, JSON.stringify(L)); } catch (e) {} }, 80); };
+saveL();
+
+const R = id => { const r = S.recs[id]; return r && !r.del ? r : null; };
+const all = type => { const o = []; for (const k in S.recs) { const r = S.recs[k]; if (r.type === type && !r.del) o.push(r); } return o; };
+let stT;
+function persist() { clearTimeout(stT); if (WIPE) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('This device is out of storage — export your data in Settings'); } }
+function touched() { clearTimeout(stT); stT = setTimeout(persist, 150); if (typeof Sync !== 'undefined') Sync.dirty(); }
+function put(rec) { const prev = S.recs[rec.id]; rec.u = Math.max(Date.now(), prev ? (prev.u || 0) + 1 : 0); S.recs[rec.id] = rec; touched(); return rec; }
+function add(type, f) { return put({ ...f, id: uid(), type, created: Date.now() }); }
+function upd(id, f) { const r = R(id); if (!r) return null; return put({ ...r, ...f }); }
+function remove(id) { const r = S.recs[id]; if (!r || r.del) return null; S.recs[id] = { id, type: r.type, del: 1, u: Math.max(Date.now(), (r.u || 0) + 1) }; touched(); return r; }
+function restore(rec) { return put({ ...rec }); }
+function mergeStates(a, b) {
+  const out = { ...a.recs };
+  for (const id in b.recs) { const r = b.recs[id], l = out[id]; if (!l || (r.u || 0) > (l.u || 0)) out[id] = r; }
+  return { v: 5, recs: out };
+}
+const sig = s => { let n = 0, t = 0; for (const k in s.recs) { n++; t = (t + (s.recs[k].u || 0) % 1e9) % 1e15; } return n + ':' + t; };
+function gc(s) { const lim = Date.now() - 120 * 864e5; for (const k in s.recs) { const r = s.recs[k]; if (r.del && r.u < lim) delete s.recs[k]; } }
+
+/* settings + day records */
+const DEF_SET = { name: '', waterGoal: 2000, sleepGoal: 8, stepsGoal: 8000, currency: 'PLN', opening: 0 };
+const SET = () => ({ ...DEF_SET, ...(R('settings') || {}) });
+function setSet(f) { put({ ...SET(), ...f, id: 'settings', type: 'set' }); }
+const DAY = (k = today()) => R('day:' + k) || { id: 'day:' + k, type: 'day', date: k };
+function setDay(k, f) { put({ ...DAY(k), ...f, id: 'day:' + k, type: 'day', date: k }); }
+
+/* ---------- registries ---------- */
+const VIEWS = {}, DRAWERS = {}, ACT = {}, FORM = {}, INPUT = {}, CHANGE = {};
+const TABS = [['today', 'Today'], ['tasks', 'Tasks'], ['focus', 'Focus'], ['goals', 'Goals'], ['body', 'Body'], ['money', 'Money'], ['journal', 'Journal'], ['vault', 'Vault']];
+let route = (location.hash || '').slice(1);
+if (!TABS.some(t => t[0] === route)) route = TABS.some(t => t[0] === L.tab) ? L.tab : 'today';
+let drawer = null; // { kind, id, k }
+let pending = false, ptr = false;
+
+/* ---------- rendering ---------- */
+function isTyping() {
+  const a = document.activeElement;
+  return !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' ||
+    (a.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|range|file)$/.test(a.type)));
+}
+function captureUI(root) {
+  const sc = {}; $$('[data-scroll]', root).forEach(e => { sc[e.dataset.scroll] = e.scrollTop; });
+  const a = document.activeElement; let f = null;
+  if (a && a.id && root.contains(a)) { f = { id: a.id }; try { f.s = a.selectionStart; f.e = a.selectionEnd; f.len = a.value.length; } catch (e) {} }
+  return { sc, f };
+}
+function restoreUI(root, k) {
+  $$('[data-scroll]', root).forEach(e => { if (k.sc[e.dataset.scroll] != null) e.scrollTop = k.sc[e.dataset.scroll]; });
+  if (k.f) { const el = root.querySelector('#' + CSS.escape(k.f.id)); if (el) { el.focus({ preventScroll: true }); try { if (k.f.s != null && el.value.length === k.f.len) el.setSelectionRange(k.f.s, k.f.e); } catch (e) {} } }
+}
+function render(anim) {
+  paintHeader();
+  const v = $('#view');
+  const keep = captureUI(v);
+  v.innerHTML = VIEWS[route].html();
+  v.className = 'view v-' + route + (anim ? ' enter' : '');
+  if (anim) { v.scrollTop = 0; } else restoreUI(v, keep);
+  if (VIEWS[route].mount) VIEWS[route].mount(v, anim);
+  renderDrawer();
+  if (typeof paintTimer === 'function') paintTimer();
+  pending = false;
+}
+// render later if the person is typing (sync, clock ticks)
+function softRender() { if (isTyping() || ptr) pending = true; else render(false); }
+function flush() { if (pending && !ptr && !isTyping()) render(false); }
+
+function go(id) {
+  if (!VIEWS[id]) id = 'today';
+  const changed = id !== route; route = id; L.tab = id; saveL();
+  if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+  render(changed || true);
+  window.scrollTo({ top: 0 });
+}
+
+/* ---------- header ---------- */
+function paintHeader() {
+  const n = new Date(), h = n.getHours(), st = SET();
+  $('#date').textContent = `${DAYS[n.getDay()]}, ${MON[n.getMonth()]} ${n.getDate()}, ${n.getFullYear()}`;
+  $('#greet').textContent = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night';
+  const nm = $('#name'); if (document.activeElement !== nm) nm.textContent = st.name || 'Wanderer';
+  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === route));
+  const t = typeof summaryTiles === 'function' ? summaryTiles() : [];
+  $('#summary').innerHTML = t.map(i => `<button class="sum ${i.hot ? 'hot' : ''}" data-act="go" data-v="${i.go}"><span>${esc(i.l)}</span><b>${esc(i.b)}</b></button>`).join('');
+}
+
+/* ---------- events ---------- */
+addEventListener('pointerdown', () => { ptr = true; }, true);
+addEventListener('pointerup', () => setTimeout(() => { ptr = false; flush(); }, 0), true);
+addEventListener('pointercancel', () => { ptr = false; }, true);
+document.addEventListener('focusout', () => setTimeout(flush, 0));
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a || a.disabled) return;
+  const f = ACT[a.dataset.act]; if (!f) return;
+  if (a.tagName === 'A') e.preventDefault();
+  const r = f(a, e);
+  if (r !== false) render(false);
+});
+document.addEventListener('submit', e => {
+  const f = e.target.closest('form[data-form]'); if (!f) return;
+  e.preventDefault();
+  const h = FORM[f.dataset.form]; if (!h) return;
+  const r = h(f);
+  if (r !== false) render(false);
+});
+document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (el && INPUT[el.dataset.in]) INPUT[el.dataset.in](el, e); });
+document.addEventListener('change', e => {
+  const el = e.target.closest('[data-ch]'); if (!el || !CHANGE[el.dataset.ch]) return;
+  const r = CHANGE[el.dataset.ch](el, e);
+  if (r !== false) { if (ptr) pending = true; else render(false); }
+});
+// enter in single-line drawer fields just commits (blur)
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches('.drawer input[data-in]')) { e.preventDefault(); e.target.blur(); }
+});
+
+ACT.go = el => { go(el.dataset.v); return false; };
+ACT.noop = () => false;
+
+/* ---------- drawer ---------- */
+function openDrawer(kind, id, k) { drawer = { kind, id, k }; renderDrawer(true); return false; }
+function closeDrawer() {
+  if (!drawer) return false;
+  drawer = null;
+  $('#drawer').classList.remove('on'); $('#scrim').classList.remove('on');
+  $('#drawer').setAttribute('aria-hidden', 'true');
+  render(false);
+  return false;
+}
+function renderDrawer(first) {
+  const d = $('#drawer');
+  if (!drawer) { d.classList.remove('on'); $('#scrim').classList.remove('on'); return; }
+  const h = DRAWERS[drawer.kind] ? DRAWERS[drawer.kind](drawer.id, drawer.k) : null;
+  if (h == null) { drawer = null; return renderDrawer(); }
+  const keep = captureUI(d);
+  d.innerHTML = `<div class="dr-in" data-scroll="drawer">${h}</div>`;
+  if (!first) restoreUI(d, keep);
+  d.classList.add('on'); $('#scrim').classList.add('on'); d.setAttribute('aria-hidden', 'false');
+  if (first) { const i = d.querySelector('[autofocus]'); if (i) i.focus({ preventScroll: true }); }
+}
+const drHead = (title, sub) => `<div class="dr-head"><div><h3>${title}</h3>${sub ? `<small>${sub}</small>` : ''}</div><button class="close" data-act="drawer-close" aria-label="Close">Esc</button></div>`;
+ACT['drawer-close'] = () => closeDrawer();
+
+/* ---------- toast ---------- */
+let toastT, toastUndo = null;
+function toast(msg, undo) {
+  const t = $('#toast');
+  toastUndo = undo || null;
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button data-act="toast-undo">Undo</button>' : ''}`;
+  t.classList.add('on'); clearTimeout(toastT);
+  toastT = setTimeout(() => { t.classList.remove('on'); toastUndo = null; }, undo ? 5000 : 2600);
+}
+ACT['toast-undo'] = () => { if (toastUndo) toastUndo(); toastUndo = null; $('#toast').classList.remove('on'); };
+
+/* ---------- small UI pieces ---------- */
+function ring(p, size = 56, sw = 5, inner = '') {
+  const r = (size - sw) / 2, c = 2 * Math.PI * r;
+  return `<div class="ring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle class="rt" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}"/><circle class="rp" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - clamp(p, 0, 100) / 100)}"/></svg><span>${inner}</span></div>`;
+}
+// vertical bars; vals: numbers; opts: goal, labels[], tips[], hi(index), h
+function bars(vals, o = {}) {
+  const mx = Math.max(o.min || 1, o.goal || 0, ...vals);
+  const g = o.goal ? `<div class="goal-line" style="bottom:${o.goal / mx * 100}%"><span>${esc(o.goalLabel || '')}</span></div>` : '';
+  return `<div class="bars ${o.cls || ''}" style="height:${o.h || 90}px">${g}${vals.map((v, i) =>
+    `<div class="b ${i === o.hi ? 'hi' : ''} ${o.over && o.goal && v > o.goal ? 'over' : ''}" title="${esc(o.tips ? o.tips[i] : v)}"><i style="height:${v > 0 ? Math.max(3, v / mx * 100) : 0}%"></i></div>`).join('')}</div>` +
+    (o.labels ? `<div class="bar-labels">${o.labels.map(l => `<span>${esc(l)}</span>`).join('')}</div>` : '');
+}
+// line chart for a series with gaps (null)
+function line(vals, o = {}) {
+  const pts = vals.map((v, i) => v == null ? null : [i, v]).filter(Boolean);
+  if (pts.length === 0) return `<div class="line empty" style="height:${o.h || 90}px">No data yet</div>`;
+  let lo = o.lo != null ? o.lo : Math.min(...pts.map(p => p[1])), hi = o.hi != null ? o.hi : Math.max(...pts.map(p => p[1]));
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const n = Math.max(1, vals.length - 1), X = i => i / n * 100, Y = v => 36 - (v - lo) / (hi - lo) * 32;
+  const d = pts.map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(2) + ' ' + Y(p[1]).toFixed(2)).join(' ');
+  return `<div class="line" style="height:${o.h || 90}px"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>${pts.map(p =>
+    `<i style="left:${X(p[0])}%;top:${Y(p[1]) / 40 * 100}%" title="${esc(o.tips ? o.tips[p[0]] : p[1])}"></i>`).join('')}</div>`;
+}
+const empty = t => `<div class="empty">${t}</div>`;

@@ -1,0 +1,77 @@
+# On every push to main:
+#  1) publishes the web app (GitHub Pages) – install it on the phone from there,
+#  2) on demand (Actions → Run workflow) builds the Windows installer and puts it in Releases.
+name: Build Life OS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: lifeos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web app (GitHub Pages)
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble files
+        shell: pwsh
+        run: ./scripts/build-dist.ps1
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  windows:
+    name: Windows installer
+    # only on demand – the Windows app always loads the live website, so it updates by itself
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Assemble files
+        shell: pwsh
+        run: ./scripts/build-dist.ps1
+      - name: App icons
+        run: npx --yes @tauri-apps/cli@2 icon icon-512.png
+      - name: Build installer
+        run: npx --yes @tauri-apps/cli@2 build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LifeOS-Windows
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+      - name: Publish in Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lifeos-${{ github.run_number }}
+          name: Life OS – build ${{ github.run_number }}
+          body: |
+            Download **Life OS_…_x64-setup.exe**, run it, done – Life OS appears in the Start menu.
+            You only install it once: the app always opens the latest version.
+            If Windows shows “Windows protected your PC”, click “More info” → “Run anyway” (the app has no paid code signature).
+          files: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi

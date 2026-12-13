@@ -1,0 +1,23 @@
+{
+  "name": "Life OS",
+  "short_name": "Life OS",
+  "description": "Your day, tasks, focus, goals, body, money and journal — and a vault of everything",
+  "lang": "en",
+  "start_url": "./#today",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#040406",
+  "theme_color": "#040406",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Today", "url": "./#today" },
+    { "name": "Tasks", "url": "./#tasks" },
+    { "name": "Focus", "url": "./#focus" },
+    { "name": "Journal", "url": "./#journal" }
+  ]
+}
