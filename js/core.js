@@ -111,11 +111,19 @@ function render(anim) {
   v.className = 'view v-' + route + (anim ? ' enter' : '');
   if (anim) { v.scrollTop = 0; } else restoreUI(v, keep);
   if (VIEWS[route].mount) VIEWS[route].mount(v, anim);
+  fitPage();
   renderDrawer();
   if (typeof paintTimer === 'function') paintTimer();
   pending = false;
 }
 // render later if the person is typing (sync, clock ticks)
+// pages are sized to exactly fill the window below the tab bar (no page scroll)
+function fitPage() {
+  const v = $('#view'); if (!v) return;
+  const top = v.getBoundingClientRect().top + window.scrollY;
+  document.documentElement.style.setProperty('--pageH', Math.max(520, Math.floor(window.innerHeight - top - 22)) + 'px');
+}
+window.addEventListener('resize', () => fitPage());
 function softRender() { if (isTyping() || ptr) pending = true; else render(false); }
 function flush() { if (pending && !ptr && !isTyping()) render(false); }
 
@@ -165,7 +173,7 @@ document.addEventListener('change', e => {
 });
 // enter in single-line drawer fields just commits (blur)
 document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.matches('.drawer input[data-in]')) { e.preventDefault(); e.target.blur(); }
+  if (e.key === 'Enter' && e.target.matches('.drawer input[data-in], .drawer textarea.one-line')) { e.preventDefault(); e.target.blur(); }
 });
 
 ACT.go = el => { go(el.dataset.v); return false; };
@@ -215,19 +223,19 @@ function ring(p, size = 56, sw = 5, inner = '') {
 function bars(vals, o = {}) {
   const mx = Math.max(o.min || 1, o.goal || 0, ...vals);
   const g = o.goal ? `<div class="goal-line" style="bottom:${o.goal / mx * 100}%"><span>${esc(o.goalLabel || '')}</span></div>` : '';
-  return `<div class="bars ${o.cls || ''}" style="height:${o.h || 90}px">${g}${vals.map((v, i) =>
+  return `<div class="bars ${o.cls || ''}" style="height:${typeof o.h === 'string' ? o.h : (o.h || 90) + 'px'}">${g}${vals.map((v, i) =>
     `<div class="b ${i === o.hi ? 'hi' : ''} ${o.over && o.goal && v > o.goal ? 'over' : ''}" title="${esc(o.tips ? o.tips[i] : v)}"><i style="height:${v > 0 ? Math.max(3, v / mx * 100) : 0}%"></i></div>`).join('')}</div>` +
     (o.labels ? `<div class="bar-labels">${o.labels.map(l => `<span>${esc(l)}</span>`).join('')}</div>` : '');
 }
 // line chart for a series with gaps (null)
 function line(vals, o = {}) {
   const pts = vals.map((v, i) => v == null ? null : [i, v]).filter(Boolean);
-  if (pts.length === 0) return `<div class="line empty" style="height:${o.h || 90}px">No data yet</div>`;
+  if (pts.length === 0) return `<div class="line empty" style="height:${typeof o.h === 'string' ? o.h : (o.h || 90) + 'px'}">${o.none || 'No data yet'}</div>`;
   let lo = o.lo != null ? o.lo : Math.min(...pts.map(p => p[1])), hi = o.hi != null ? o.hi : Math.max(...pts.map(p => p[1]));
   if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
   const n = Math.max(1, vals.length - 1), X = i => i / n * 100, Y = v => 36 - (v - lo) / (hi - lo) * 32;
   const d = pts.map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(2) + ' ' + Y(p[1]).toFixed(2)).join(' ');
-  return `<div class="line" style="height:${o.h || 90}px"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>${pts.map(p =>
+  return `<div class="line" style="height:${typeof o.h === 'string' ? o.h : (o.h || 90) + 'px'}"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>${pts.map(p =>
     `<i style="left:${X(p[0])}%;top:${Y(p[1]) / 40 * 100}%" title="${esc(o.tips ? o.tips[p[0]] : p[1])}"></i>`).join('')}</div>`;
 }
 const empty = t => `<div class="empty">${t}</div>`;

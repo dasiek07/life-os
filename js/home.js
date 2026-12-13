@@ -236,8 +236,7 @@ VIEWS.today = {
       ${tasksCard()}
       ${orbitCard()}
       <div class="col-right">${deadlinesCard()}${focusCard()}</div>
-    </div>
-    <div class="home-strip">${habitsMini()}${checkinMini()}${bodyMini()}${goalsMini()}</div>`;
+    </div>`;
   },
   mount(v) {
     ['#dial', '#planList'].forEach(sel => {

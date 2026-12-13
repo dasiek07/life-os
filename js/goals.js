@@ -161,18 +161,3 @@ VIEWS.goals = {
   }
 };
 
-/* ---------- home minis ---------- */
-function habitsMini() {
-  const hs = habits(), k = today(), done = hs.filter(h => h.days && h.days[k]).length;
-  return `<section class="card mini m-habits">
-    <div class="ch"><h2>Habits</h2><button class="link" data-act="go" data-v="goals">${done}/${hs.length} today →</button></div>
-    <div class="hchips">${hs.map(h => `<button class="hchip ${h.days && h.days[k] ? 'on' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${k}"><i></i><span>${esc(h.n)}</span><small>${streakTxt(h)}</small></button>`).join('') || empty('No habits yet.')}</div>
-  </section>`;
-}
-function goalsMini() {
-  const gs = activeGoals().slice(0, 4);
-  return `<section class="card mini m-goals">
-    <div class="ch"><h2>Goals</h2><button class="link" data-act="go" data-v="goals">All goals →</button></div>
-    ${gs.map(g => { const p = goalP(g); return `<button class="gmini" data-act="goal-open" data-id="${g.id}"><span>${esc(g.n)}</span><b>${p}%</b><i><i style="width:${p}%"></i></i></button>`; }).join('') || empty('No goals yet.')}
-  </section>`;
-}

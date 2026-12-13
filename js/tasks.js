@@ -148,32 +148,42 @@ CHANGE['task-time'] = el => { upd(el.dataset.id, { [el.dataset.f]: el.value || '
 
 DRAWERS.task = id => {
   const t = R(id); if (!t) return null;
-  const subs = t.subs || [];
-  const pr = [0, 1, 2, 3].map(p => `<button class="seg ${(t.pri || 0) === p ? 'on' : ''}" data-act="task-pri" data-id="${t.id}" data-v="${p}">${p ? 'P' + p : 'None'}</button>`).join('');
-  return drHead(t.done ? 'Completed task' : 'Task', `Added ${fmtDate(keyOf(t.created || Date.now()))}${t.done && t.doneAt ? ` · done ${fmtDate(keyOf(t.doneAt))} ${hm(t.doneAt)}` : ''}`) + `
-  <label class="fl">Title<input id="dTitle" data-in="task-title" data-id="${t.id}" value="${esc(t.title)}" autocomplete="off"></label>
-  <div class="frow">
-    <label class="fl">Date<input type="date" data-ch="task-date" data-id="${t.id}" value="${t.due || ''}"></label>
-    <label class="fl sm">Start<input type="time" data-ch="task-time" data-f="s" data-id="${t.id}" value="${t.s || ''}"></label>
-    <label class="fl sm">End<input type="time" data-ch="task-time" data-f="e" data-id="${t.id}" value="${t.e || ''}"></label>
+  const subs = t.subs || [], k = today(), sd = subs.filter(s => s.d).length;
+  const when = !t.due ? 'none' : t.due === k ? 'today' : t.due === addDays(k, 1) ? 'tomorrow' : t.due === addDays(weekStart(k), 7) ? 'week' : '';
+  const chip = (v, l) => `<button class="pill ${when === v ? 'on' : ''}" data-act="task-due" data-id="${t.id}" data-v="${v}">${l}</button>`;
+  const pr = [[0, 'None'], [3, 'Low'], [2, 'Medium'], [1, 'High']].map(([p, l]) => `<button class="seg ${(t.pri || 0) === p ? 'on' : ''} ${p === 1 ? 'p1' : ''}" data-act="task-pri" data-id="${t.id}" data-v="${p}">${l}</button>`).join('');
+  const tags = [...new Set(all('task').map(x => x.tag).filter(Boolean))].filter(x => x !== t.tag).slice(0, 8);
+  const status = t.done ? `Done ${fmtDate(keyOf(t.doneAt || Date.now()))}` : isLate(t) ? '<span class="hot">Overdue</span>' : t.due ? relDay(t.due) : 'No date';
+  return `<div class="dr-head"><span class="dr-kicker">${status} · added ${fmtDate(keyOf(t.created || Date.now()))}</span><button class="close" data-act="drawer-close" aria-label="Close">Esc</button></div>
+  <div class="dtitle ${t.done ? 'done' : ''}"><button class="chk" data-act="task-toggle" data-id="${t.id}" aria-label="${t.done ? 'Mark as not done' : 'Complete'}"></button><textarea id="dTitle" class="one-line" rows="1" data-in="task-title" data-id="${t.id}" aria-label="Title">${esc(t.title)}</textarea></div>
+  <div class="dsec"><h4>When</h4>
+    <div class="quick">${chip('today', 'Today')}${chip('tomorrow', 'Tomorrow')}${chip('week', 'Next week')}${chip('none', 'Someday')}</div>
+    <div class="dwhen"><input type="date" data-ch="task-date" data-id="${t.id}" value="${t.due || ''}" aria-label="Date"><input type="time" data-ch="task-time" data-f="s" data-id="${t.id}" value="${t.s || ''}" aria-label="Start"><i>–</i><input type="time" data-ch="task-time" data-f="e" data-id="${t.id}" value="${t.e || ''}" aria-label="End"></div>
+    <small class="dhint">Give it a time and it appears on your day orbit.</small>
   </div>
-  <div class="quick">
-    <button class="pill" data-act="task-due" data-id="${t.id}" data-v="today">Today</button>
-    <button class="pill" data-act="task-due" data-id="${t.id}" data-v="tomorrow">Tomorrow</button>
-    <button class="pill" data-act="task-due" data-id="${t.id}" data-v="week">Next week</button>
-    <button class="pill" data-act="task-due" data-id="${t.id}" data-v="none">No date</button>
+  <div class="dsec"><h4>Priority</h4><div class="segs">${pr}</div></div>
+  <div class="dsec"><h4>Tag</h4>
+    <div class="dtag"><span>#</span><input id="dTag" data-in="task-tag" data-id="${t.id}" value="${esc(t.tag || '')}" placeholder="study, robot, home…" autocomplete="off" aria-label="Tag"></div>
+    ${tags.length ? `<div class="quick">${tags.map(x => `<button class="tg" data-act="task-tagset" data-id="${t.id}" data-v="${esc(x)}">#${esc(x)}</button>`).join('')}</div>` : ''}
   </div>
-  <div class="fl">Priority<div class="segs">${pr}</div></div>
-  <label class="fl">Tag<input id="dTag" data-in="task-tag" data-id="${t.id}" value="${esc(t.tag || '')}" placeholder="e.g. study" autocomplete="off"></label>
-  <div class="fl">Steps ${subs.length ? `<small>${subs.filter(s => s.d).length} of ${subs.length}</small>` : ''}
+  <div class="dsec"><h4>Steps ${subs.length ? `<small>${sd} of ${subs.length}</small>` : ''}</h4>
+    ${subs.length ? `<i class="mbar2"><i style="width:${sd / subs.length * 100}%"></i></i>` : ''}
     <div class="subs">${subs.map(s => `<div class="sub ${s.d ? 'done' : ''}"><button class="chk sm" data-act="sub-toggle" data-id="${t.id}" data-s="${s.id}" aria-label="Toggle step"></button><span>${esc(s.t)}</span><button class="x" data-act="sub-del" data-id="${t.id}" data-s="${s.id}" aria-label="Remove step">×</button></div>`).join('')}</div>
-    <form class="adder" data-form="sub-add" data-id="${t.id}"><input id="dSub" placeholder="Add a step…" autocomplete="off"><button class="plus" aria-label="Add step">+</button></form>
+    <form class="adder" data-form="sub-add" data-id="${t.id}"><input id="dSub" placeholder="Break it into a step…" autocomplete="off"><button class="plus" aria-label="Add step">+</button></form>
   </div>
-  <label class="fl">Notes<textarea id="dNotes" data-in="task-notes" data-id="${t.id}" rows="5" placeholder="Links, details, thoughts…">${esc(t.notes || '')}</textarea></label>
+  <div class="dsec grow"><h4>Notes</h4><textarea id="dNotes" class="dnotes" data-in="task-notes" data-id="${t.id}" placeholder="Links, details, thoughts…">${esc(t.notes || '')}</textarea></div>
   <div class="dr-foot">
-    <button class="btn ${t.done ? '' : 'primary'}" data-act="task-toggle" data-id="${t.id}">${t.done ? 'Mark as not done' : 'Complete'}</button>
+    <button class="btn ${t.done ? '' : 'primary'}" data-act="task-toggle" data-id="${t.id}">${t.done ? 'Mark as not done' : 'Complete task'}</button>
+    <button class="btn" data-act="focus-task" data-id="${t.id}">Focus on it</button>
     <button class="btn danger" data-act="task-del" data-id="${t.id}">Delete</button>
   </div>`;
+};
+ACT['task-tagset'] = el => { upd(el.dataset.id, { tag: el.dataset.v }); };
+ACT['focus-task'] = el => {
+  const t = R(el.dataset.id); if (!t) return false;
+  T.label = t.title; saveL();
+  closeDrawer(); go('focus'); toast('Ready to focus on “' + t.title + '” — press Start');
+  return false;
 };
 
 /* ---------- home card ---------- */
