@@ -108,6 +108,9 @@ ACT['task-toggle'] = el => {
   upd(t.id, { done: true, doneAt: Date.now() });
   const left = tasksDueToday().length;
   toast(left ? `Done · ${plural(left, 'task')} left today` : 'Done · today is clear', () => { restore(before); render(false); });
+  // let the tick be seen before the row leaves the list
+  const row = !drawer && el.closest('.task');
+  if (row) { row.classList.add('done', 'leaving'); setTimeout(softRender, 320); return false; }
 };
 ACT['task-open'] = el => openDrawer('task', el.dataset.id);
 ACT['task-due'] = el => {
@@ -139,7 +142,9 @@ FORM['sub-add'] = f => {
   i.value = '';
 };
 let saveTT = {};
-const later = (key, fn) => { clearTimeout(saveTT[key]); saveTT[key] = setTimeout(fn, 250); pending = true; };
+const later = (key, fn) => { if (saveTT[key]) clearTimeout(saveTT[key].t); saveTT[key] = { fn, t: setTimeout(() => { delete saveTT[key]; fn(); }, 250) }; pending = true; };
+// save what is still waiting right now (before a redraw or before the app closes)
+function flushLater() { const w = saveTT; saveTT = {}; for (const k in w) { clearTimeout(w[k].t); w[k].fn(); } }
 INPUT['task-title'] = el => later('tt' + el.dataset.id, () => { const v = el.value.trim(); if (v) upd(el.dataset.id, { title: v }); });
 INPUT['task-notes'] = el => later('tn' + el.dataset.id, () => upd(el.dataset.id, { notes: el.value }));
 INPUT['task-tag'] = el => later('tg' + el.dataset.id, () => upd(el.dataset.id, { tag: el.value.replace(/^#/, '').trim().toLowerCase() }));
@@ -153,7 +158,7 @@ DRAWERS.task = id => {
   const chip = (v, l) => `<button class="pill ${when === v ? 'on' : ''}" data-act="task-due" data-id="${t.id}" data-v="${v}">${l}</button>`;
   const pr = [[0, 'None'], [3, 'Low'], [2, 'Medium'], [1, 'High']].map(([p, l]) => `<button class="seg ${(t.pri || 0) === p ? 'on' : ''} ${p === 1 ? 'p1' : ''}" data-act="task-pri" data-id="${t.id}" data-v="${p}">${l}</button>`).join('');
   const tags = [...new Set(all('task').map(x => x.tag).filter(Boolean))].filter(x => x !== t.tag).slice(0, 8);
-  const status = t.done ? `Done ${fmtDate(keyOf(t.doneAt || Date.now()))}` : isLate(t) ? '<span class="hot">Overdue</span>' : t.due ? relDay(t.due) : 'No date';
+  const status = t.done ? `Done ${fmtDate(keyOf(t.doneAt || Date.now()))}` : isLate(t) ? '<b>Overdue</b>' : t.due ? relDay(t.due) : 'No date';
   return `<div class="dr-head"><span class="dr-kicker">${status} · added ${fmtDate(keyOf(t.created || Date.now()))}</span><button class="close" data-act="drawer-close" aria-label="Close">Esc</button></div>
   <div class="dtitle ${t.done ? 'done' : ''}"><button class="chk" data-act="task-toggle" data-id="${t.id}" aria-label="${t.done ? 'Mark as not done' : 'Complete'}"></button><textarea id="dTitle" class="one-line" rows="1" data-in="task-title" data-id="${t.id}" aria-label="Title">${esc(t.title)}</textarea></div>
   <div class="dsec"><h4>When</h4>

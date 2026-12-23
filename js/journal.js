@@ -62,7 +62,7 @@ VIEWS.journal = {
         if (dd > daysInMonth(yr, mo)) { grid += '<i class="no"></i>'; continue; }
         const key = `${yr}-${pad(mo + 1)}-${pad(dd)}`, x = byDate[key];
         const cls = key > today() ? 'fut' : x && x.mood != null ? 'm' + x.mood : x && x.line ? 'ln' : '';
-        grid += `<i class="${cls} ${key === today() ? 'td' : ''}" data-act="open-day" data-k="${key}" title="${fmtDate(key)}${x && x.mood != null ? ' · ' + MOODS[x.mood] : ''}${x && x.line ? ' — ' + esc(x.line.slice(0, 80)) : ''}"></i>`;
+        grid += `<i class="${cls} ${key === today() ? 'td' : ''}" data-act="open-day" data-k="${key}" data-tip="${fmtDate(key)}${x && x.mood != null ? ' · ' + MOODS[x.mood] : ''}${x && x.line ? ' — ' + esc(x.line.slice(0, 80)) : ''}"></i>`;
       }
       grid += '</div>';
     }
@@ -112,7 +112,7 @@ VIEWS.journal = {
         <div class="ch"><h2>Your lines</h2><span class="meta">${plural(lines.length, 'entry', 'entries')}</span></div>
         <div class="list" data-scroll="jlines">
           ${otd.length ? `<div class="gl">On this day</div>${otd.slice(0, 3).map(entry).join('')}<div class="gl">All entries</div>` : ''}
-          ${lines.map(entry).join('') || empty('Your one-liners collect here, day after day.')}
+          ${lines.slice(0, 150).map(entry).join('') || empty('Your one-liners collect here, day after day.')}
         </div>
       </section>
     </div>

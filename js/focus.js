@@ -4,7 +4,11 @@
    sess: { start(ms), end(ms), min, label, taskId, full(bool) }
    ========================================================================== */
 const T = L.timer || (L.timer = { m: 25, total: 1500, left: 1500, run: false, end: 0, label: '', started: 0, prev: 25 });
-const sessOn = k => all('sess').filter(x => keyOf(x.start) === k).sort((a, b) => a.start - b.start);
+function sessOn(k) {
+  const ix = index();
+  if (!ix.sess) { ix.sess = {}; (ix.by.sess || []).forEach(x => { const d = keyOf(x.start); (ix.sess[d] = ix.sess[d] || []).push(x); }); for (const d in ix.sess) ix.sess[d].sort((a, b) => a.start - b.start); }
+  return (ix.sess[k] || []).slice();
+}
 const minOn = k => sessOn(k).reduce((a, x) => a + x.min, 0);
 const fmtT = s => pad(Math.floor(s / 60)) + ':' + pad(s % 60);
 const isBreak = () => T.m === 5;
@@ -118,7 +122,7 @@ VIEWS.focus = {
     const top = Object.entries(labels).sort((a, b2) => b2[1] - a[1]).slice(0, 6), topMax = top.length ? top[0][1] : 1;
     const days = Object.keys(perDay).sort().reverse().slice(0, 45);
     const log = days.map(d => {
-      const list = ss.filter(x => keyOf(x.start) === d).sort((a, b2) => b2.start - a.start);
+      const list = sessOn(d).reverse();
       return `<div class="grp"><div class="gl">${relDay(d)} · ${dur(perDay[d])}</div>${list.map(x =>
         `<div class="row srow"><span class="tm">${hm(x.start)}–${hm(x.end)}</span><span class="t">${esc(x.label || 'Focus')}${x.full ? '' : ' <small class="inl">stopped early</small>'}</span><b>${dur(x.min)}</b><button class="x" data-act="sess-del" data-id="${x.id}" aria-label="Delete session">×</button></div>`).join('')}</div>`;
     }).join('') || empty('Every finished or saved session appears here — with time, length and what you worked on.');

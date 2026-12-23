@@ -3,6 +3,7 @@
    MAIN — first-run content, header, keyboard, starfield, clock, boot
    ========================================================================== */
 function seed() {
+  if (DEMO) { demoSeed(); return; }
   if (Object.keys(S.recs).length || L.seeded) return;
   const k = today(), now = Date.now();
   // fixed ids + u=1: if two devices both create the starter content, sync keeps one copy,
@@ -25,6 +26,7 @@ function seed() {
 /* ---------- header ---------- */
 function buildChrome() {
   $('#tabs').innerHTML = TABS.map(([id, label], i) => `<button data-act="go" data-v="${id}" title="${label} (${i + 1})">${label}</button>`).join('');
+  const db = $('#demoBtn'); db.classList.toggle('on', DEMO); db.setAttribute('aria-checked', DEMO);
   const nm = $('#name');
   nm.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nm.blur(); } });
   nm.addEventListener('focus', () => { const r = document.createRange(); r.selectNodeContents(nm); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
@@ -97,4 +99,5 @@ setInterval(() => {
 }, 250);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 setInterval(checkVersion, 5 * 60000); setTimeout(checkVersion, 8000);
-addEventListener('pagehide', () => { persist(); });
+addEventListener('pagehide', () => { flushLater(); persist(); saveLNow(); });
+if (DEMO) setTimeout(() => toast('Demo mode Â· nine months of sample data'), 700);

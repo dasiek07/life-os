@@ -126,7 +126,7 @@ VIEWS.body = {
       </section>
       <section class="card b-work">
         <div class="ch"><h2>Workouts</h2><span class="meta">${plural(wkN, 'workout', 'workouts')} · ${dur(wkMin)} this week</span></div>
-        <div class="wkstrip">${wk.map((x, i) => `<div class="wd ${x === today() ? 'td' : ''} ${x > today() ? 'fut' : ''}" title="${fmtDate(x)}: ${wkMins[i] ? dur(wkMins[i]) : 'rest'}"><div><i style="height:${wkMins[i] / mx * 100}%"></i></div><span>${DAY3[parseKey(x).getDay()][0]}</span></div>`).join('')}</div>
+        <div class="wkstrip">${wk.map((x, i) => `<div class="wd ${x === today() ? 'td' : ''} ${x > today() ? 'fut' : ''}" data-tip="${fmtDate(x)}: ${wkMins[i] ? dur(wkMins[i]) : 'rest'}"><div><i style="height:${wkMins[i] / mx * 100}%"></i></div><span>${DAY3[parseKey(x).getDay()][0]}</span></div>`).join('')}</div>
         <form class="woform" data-form="wo-add">
           <div class="wokinds">${WKINDS.map(w => `<label class="wok"><input type="radio" name="wok" value="${w}" ${w === kindSel ? 'checked' : ''}><span>${w}</span></label>`).join('')}</div>
           <div class="worow"><input id="woMin" type="number" min="1" max="600" placeholder="Minutes" aria-label="Minutes">${[20, 30, 45, 60, 90].map(v => `<button type="button" class="pill" data-act="wo-min" data-v="${v}">${v}</button>`).join('')}</div>

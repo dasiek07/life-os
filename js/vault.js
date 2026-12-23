@@ -108,7 +108,7 @@ function drawGalaxy(cv, intro) {
       x.fillStyle = `rgba(255,255,255,${al})`; x.beginPath(); x.arc(s.x, s.y, rad, 0, 6.283); x.fill();
       if (s.line) { x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1; x.beginPath(); x.arc(s.x, s.y, rad + 2.6, 0, 6.283); x.stroke(); }
       if (k === t0) { x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.2; x.beginPath(); x.arc(s.x, s.y, rad + 6, 0, 6.283); x.stroke(); }
-      if (k === sel) { x.strokeStyle = '#ff7a45'; x.lineWidth = 1.6; x.beginPath(); x.arc(s.x, s.y, rad + 4, 0, 6.283); x.stroke(); }
+      if (k === sel) { x.strokeStyle = '#b8937f'; x.lineWidth = 1.6; x.beginPath(); x.arc(s.x, s.y, rad + 4, 0, 6.283); x.stroke(); }
     });
     if (p < 1) requestAnimationFrame(frame);
   }
@@ -195,6 +195,7 @@ VIEWS.vault = {
   mount(v, anim) {
     const cv = $('#galaxy', v), tip = $('#gtip', v); if (!cv) return;
     drawGalaxy(cv, anim);
+    if (cv._on) return; cv._on = 1;
     cv.addEventListener('mousemove', e => {
       const s = galaxyHit(e);
       if (!s) { tip.classList.remove('on'); cv.style.cursor = ''; return; }

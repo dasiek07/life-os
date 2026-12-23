@@ -6,7 +6,7 @@ ACT['settings-open'] = () => openDrawer('settings', '');
 let authBusy = false, authMsg = '';
 DRAWERS.settings = () => {
   const st = SET(), u = Sync.user, hasCfg = !!Sync.client;
-  const acct = !CFG.supabaseUrl ? `<p class="hint">Sync is not configured in config.js.</p>`
+  const acct = DEMO ? `<p class="hint">Demo mode is on, so nothing here is saved or synced. Your own data is untouched.</p><div class="dr-foot left"><button class="btn primary" data-act="demo-toggle">Turn demo off</button></div>` : !CFG.supabaseUrl ? `<p class="hint">Sync is not configured in config.js.</p>`
     : !hasCfg ? `<p class="hint">Connecting to the sync server… (you may be offline)</p>`
     : u ? `<div class="acct"><div><b>${esc(u.email)}</b><small>${{ synced: 'Everything is synced', syncing: 'Syncing…', pending: 'Saving…', offline: 'Offline — will sync when back online', error: 'Sync problem: ' + esc(Sync.err) }[Sync.status] || ''}</small></div></div>
         <div class="dr-foot left"><button class="btn" data-act="sync-now">Sync now</button><button class="btn ghost" data-act="sign-out">Sign out</button></div>`
@@ -22,9 +22,9 @@ DRAWERS.settings = () => {
     <label class="fl sm">Sleep (h)<input type="number" min="4" max="12" step="0.5" data-ch="set-num" data-f="sleepGoal" value="${st.sleepGoal}"></label>
     <label class="fl sm">Steps<input type="number" min="1000" step="500" data-ch="set-num" data-f="stepsGoal" value="${st.stepsGoal}"></label></div></div>
   <div class="sec"><h4>Money</h4><div class="frow"><label class="fl sm">Currency<input data-in="set-f" data-f="currency" value="${esc(st.currency)}" maxlength="4" autocomplete="off"></label></div></div>
-  <div class="sec"><h4>Your data</h4>
+  ${DEMO ? '' : `<div class="sec"><h4>Your data</h4>
     <p class="hint">Everything lives on this device${u ? ' and in your private sync row' : ''}. Export a copy any time — the file also imports the old Life OS dashboard export.</p>
-    <div class="dr-foot left"><button class="btn" data-act="export">Export (JSON)</button><label class="btn">Import…<input type="file" accept="application/json,.json" data-ch="import" hidden></label><button class="btn danger" data-act="reset-local">Erase this device</button></div></div>
+    <div class="dr-foot left"><button class="btn" data-act="export">Export (JSON)</button><label class="btn">Import…<input type="file" accept="application/json,.json" data-ch="import" hidden></label><button class="btn danger" data-act="reset-local">Erase this device</button></div></div>`}
   <div class="sec"><h4>Install</h4><p class="hint"><b>Windows:</b> install Life OS from the GitHub Releases page (see GUIDE.md), or in Edge/Chrome use the install icon in the address bar.<br><b>Android:</b> Chrome → ⋮ → Install app. <b>iPhone:</b> Safari → Share → Add to Home Screen.</p></div>
   <div class="sec"><h4>Keyboard</h4><p class="hint"><b>1–8</b> switch tabs · <b>N</b> new task · <b>Space</b> start/pause on Focus · <b>Esc</b> close</p></div>
   <p class="hint ver">Version ${esc(document.querySelector('meta[name=lo-version]').content)}</p>`;
@@ -57,6 +57,7 @@ ACT.export = () => {
   return false;
 };
 ACT['reset-local'] = () => {
+  if (DEMO) return false;
   if (!confirm(Sync.user ? 'Erase Life OS data on this device? Your synced copy stays on the server and comes back when you sign in.' : 'Erase ALL Life OS data on this device? This cannot be undone — export first if unsure.')) return false;
   WIPE = true; localStorage.removeItem(KEY); localStorage.removeItem(LKEY); location.reload(); return false;
 };

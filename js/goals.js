@@ -126,14 +126,14 @@ VIEWS.goals = {
       return `<div class="hrow ${h.id === L.habitSel ? 'sel' : ''}">
         <button class="hname" data-act="habit-sel" data-id="${h.id}"><b>${esc(h.n)}</b><small>${tg === 7 ? 'daily' : tg + '× week'} · streak ${streakTxt(h)}</small></button>
         <div class="hwk"><i><i style="width:${Math.min(100, wk / tg * 100)}%"></i></i><span>${wk}/${tg}</span></div>
-        ${d7.map(d => `<button class="hcell ${h.days && h.days[d] ? 'on' : ''} ${d === k ? 'td' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${d}" title="${fmtDate(d)}" aria-label="${esc(h.n)} on ${fmtDate(d)}"></button>`).join('')}
+        ${d7.map(d => `<button class="hcell ${h.days && h.days[d] ? 'on' : ''} ${d === k ? 'td' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${d}" data-tip="${fmtDate(d)}" aria-label="${esc(h.n)} on ${fmtDate(d)}"></button>`).join('')}
         <button class="x" data-act="habit-open" data-id="${h.id}" title="Edit habit" aria-label="Edit habit">⋯</button>
       </div>`;
     }).join('');
     let heat = '';
     if (sel) {
       const ws = addDays(weekStart(k), -77);
-      const cols = [...Array(12)].map((_, w) => `<div class="hcol">${[...Array(7)].map((_, d) => { const day = addDays(ws, w * 7 + d); return `<i class="${day > k ? 'fut' : sel.days && sel.days[day] ? 'on' : ''}" title="${fmtDate(day)}"></i>`; }).join('')}</div>`).join('');
+      const cols = [...Array(12)].map((_, w) => `<div class="hcol">${[...Array(7)].map((_, d) => { const day = addDays(ws, w * 7 + d); return `<i class="${day > k ? 'fut' : sel.days && sel.days[day] ? 'on' : ''}" data-tip="${fmtDate(day)}${sel.days && sel.days[day] ? ' Â· done' : ''}"></i>`; }).join('')}</div>`).join('');
       const total = Object.keys(sel.days || {}).length;
       let best = 0; { let run = 0; const ks = Object.keys(sel.days || {}).sort(); let prev = null; ks.forEach(d => { run = prev && addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; }); }
       heat = `<div class="hdetail"><div class="hd-h"><b>${esc(sel.n)}</b><span>last 12 weeks</span></div>

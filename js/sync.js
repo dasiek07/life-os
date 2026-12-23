@@ -8,6 +8,7 @@ const CFG = window.LIFEOS_CONFIG || {};
 const Sync = {
   client: null, user: null, status: 'local', busy: false, again: false, t: 0, chan: null, err: '',
   async init() {
+    if (DEMO) { this.status = 'demo'; this.paint(); return; }
     if (!CFG.supabaseUrl || !CFG.supabaseKey) { this.paint(); return; }
     try { await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js'); }
     catch (e) { this.status = 'offline'; this.paint(); return; }
@@ -79,9 +80,9 @@ const Sync = {
   },
   paint() {
     const el = $('#syncBtn'); if (!el) return;
-    const txt = { local: 'Local only', pending: 'Saving…', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline', error: 'Sync problem' }[this.status] || '';
+    const txt = { local: 'Local only', pending: 'Saving…', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline', error: 'Sync problem', demo: 'Demo data' }[this.status] || '';
     el.className = 'sync s-' + this.status; $('#syncTxt').textContent = txt;
-    el.title = this.user ? `Signed in as ${this.user.email}${this.err ? ' — ' + this.err : ''}` : 'Sign in to sync between your devices';
+    el.title = DEMO ? 'Sample data â€” your own data is safe and comes back when you turn demo off' : this.user ? `Signed in as ${this.user.email}${this.err ? ' — ' + this.err : ''}` : 'Sign in to sync between your devices';
   },
   async signIn(email, pass) { const { error } = await this.client.auth.signInWithPassword({ email, password: pass }); if (error) throw error; },
   async signUp(email, pass) {

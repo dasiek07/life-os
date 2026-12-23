@@ -32,6 +32,7 @@
     <nav class="bar">
       <div class="tabs" id="tabs"></div>
       <div class="bar-right">
+        <button class="dsw" id="demoBtn" data-act="demo-toggle" role="switch" aria-checked="false" title="Fill the app with months of sample data. Your own data stays untouched."><span>Demo</span><i></i></button>
         <button class="sync s-local" id="syncBtn" data-act="settings-open"><i></i><span id="syncTxt">Local only</span></button>
         <button class="gear" data-act="settings-open" aria-label="Settings" title="Settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -43,6 +44,8 @@
   <div class="scrim" id="scrim" data-act="drawer-close"></div>
   <aside class="drawer" id="drawer" aria-hidden="true"></aside>
   <div class="toast" id="toast" role="status"></div>
+  <div class="tip" id="tip"></div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfe6ff" stop-opacity=".2"/><stop offset="1" stop-color="#dfe6ff" stop-opacity="0"/></linearGradient></defs></svg>
 
   <script src="config.js"></script>
   <script src="js/core.js"></script>
@@ -56,6 +59,7 @@
   <script src="js/vault.js"></script>
   <script src="js/sync.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/demo.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

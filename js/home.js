@@ -240,7 +240,7 @@ VIEWS.today = {
   },
   mount(v) {
     ['#dial', '#planList'].forEach(sel => {
-      const el = $(sel, v); if (!el) return;
+      const el = $(sel, v); if (!el || el._on) return; el._on = 1;
       el.addEventListener('pointerover', e => { const t = e.target.closest('[data-ev]'); setHover(t ? t.dataset.ev : null); });
       el.addEventListener('pointerleave', () => setHover(null));
     });

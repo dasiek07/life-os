@@ -46,19 +46,30 @@ const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
 const monthKey = k => k.slice(0, 7);
 
 /* ---------- store ---------- */
-const KEY = 'lifeos.v5', LKEY = 'lifeos.local';
-let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 5 && s.recs) return s; } catch (e) {} return { v: 5, recs: {} }; })();
+const KEY = 'lifeos.v5', LKEY = 'lifeos.local', DEMO_KEY = 'lifeos.demo';
+// demo mode: sample data lives in memory only, the real data is neither read nor written
+const DEMO = (() => { try { return localStorage.getItem(DEMO_KEY) === '1'; } catch (e) { return false; } })();
+let S = (() => { if (DEMO) return { v: 5, recs: {} }; try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 5 && s.recs) return s; } catch (e) {} return { v: 5, recs: {} }; })();
 // L = this device only (timer, open tab, view choices) — never synced
-const L = (() => { let l; try { l = JSON.parse(localStorage.getItem(LKEY)); } catch (e) {} l = l || {}; if (!l.dev) l.dev = uid(); return l; })();
+const L = (() => { let l; if (!DEMO) try { l = JSON.parse(localStorage.getItem(LKEY)); } catch (e) {} l = l || {}; if (!l.dev) l.dev = uid(); return l; })();
 let lsT, WIPE = false; // WIPE: the device is being erased, never write again
-const saveL = () => { clearTimeout(lsT); lsT = setTimeout(() => { if (WIPE) return; try { localStorage.setItem(LKEY, JSON.stringify(L)); } catch (e) {} }, 80); };
+const saveLNow = () => { clearTimeout(lsT); if (WIPE || DEMO) return; try { localStorage.setItem(LKEY, JSON.stringify(L)); } catch (e) {} };
+const saveL = () => { clearTimeout(lsT); lsT = setTimeout(saveLNow, 80); };
 saveL();
 
 const R = id => { const r = S.recs[id]; return r && !r.del ? r : null; };
-const all = type => { const o = []; for (const k in S.recs) { const r = S.recs[k]; if (r.type === type && !r.del) o.push(r); } return o; };
+// records grouped by type, rebuilt only after something changed (keeps months of data fast)
+let idx = null;
+function index() {
+  if (idx && idx.src === S.recs) return idx;
+  idx = { src: S.recs, by: {}, sess: null };
+  for (const k in S.recs) { const r = S.recs[k]; if (!r.del) (idx.by[r.type] = idx.by[r.type] || []).push(r); }
+  return idx;
+}
+const all = type => (index().by[type] || []).slice();
 let stT;
-function persist() { clearTimeout(stT); if (WIPE) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('This device is out of storage — export your data in Settings'); } }
-function touched() { clearTimeout(stT); stT = setTimeout(persist, 150); if (typeof Sync !== 'undefined') Sync.dirty(); }
+function persist() { clearTimeout(stT); if (WIPE || DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('This device is out of storage — export your data in Settings'); } }
+function touched() { idx = null; clearTimeout(stT); stT = setTimeout(persist, 150); if (typeof Sync !== 'undefined') Sync.dirty(); }
 function put(rec) { const prev = S.recs[rec.id]; rec.u = Math.max(Date.now(), prev ? (prev.u || 0) + 1 : 0); S.recs[rec.id] = rec; touched(); return rec; }
 function add(type, f) { return put({ ...f, id: uid(), type, created: Date.now() }); }
 function upd(id, f) { const r = R(id); if (!r) return null; return put({ ...r, ...f }); }
@@ -103,17 +114,64 @@ function restoreUI(root, k) {
   $$('[data-scroll]', root).forEach(e => { if (k.sc[e.dataset.scroll] != null) e.scrollTop = k.sc[e.dataset.scroll]; });
   if (k.f) { const el = root.querySelector('#' + CSS.escape(k.f.id)); if (el) { el.focus({ preventScroll: true }); try { if (k.f.s != null && el.value.length === k.f.len) el.setSelectionRange(k.f.s, k.f.e); } catch (e) {} } }
 }
+// Update the page in place instead of rebuilding it: unchanged elements stay, so
+// rings, bars and buttons glide to their new state and nothing flickers.
+const mKey = e => { if (e.nodeType !== 1) return ''; if (e.id) return '#' + e.id; const d = e.dataset; return d && (d.act || d.ev) ? [d.act, d.ev, d.id, d.k, d.v, d.d, d.f, d.m, d.s].join('|') : ''; };
+const mSame = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || a.classList[0] === b.classList[0]);
+function morph(o, n) {
+  if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+  const tag = o.tagName;
+  if (tag === 'CANVAS') return;
+  const ov = o.getAttribute('value'), oc = o.hasAttribute('checked');
+  for (const a of [...o.attributes]) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name);
+  for (const a of n.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+  if (tag === 'TEXTAREA') { o.defaultValue = n.defaultValue; if (o.value !== n.value) o.value = n.value; return; }
+  if (tag === 'INPUT') {
+    const nv = n.getAttribute('value'), radio = o.type === 'radio' || o.type === 'checkbox';
+    if (radio) { if (oc !== n.hasAttribute('checked')) o.checked = !oc; }
+    // fields tied to saved data follow it; free fields keep what was typed
+    else if (nv != null && o.value !== nv && (o.dataset.in || o.dataset.ch || o.value === ov)) o.value = nv;
+    return;
+  }
+  morphKids(o, n);
+  if (tag === 'SELECT') { const s = [...n.options].find(x => x.hasAttribute('selected')); if (s && o.value !== s.value) o.value = s.value; }
+}
+function morphKids(o, n) {
+  const keyed = new Map(), free = [];
+  o.childNodes.forEach(c => { const k = mKey(c); if (k && !keyed.has(k)) keyed.set(k, c); else free.push(c); });
+  let p = 0; const used = new Set();
+  const plan = [...n.childNodes].map(c => {
+    const k = mKey(c); let m = null;
+    if (k) { m = keyed.get(k); if (m) keyed.delete(k); if (m && m.nodeName !== c.nodeName) m = null; }
+    else { let j = p; while (j < free.length && (mKey(free[j]) || !mSame(free[j], c))) j++; if (j < free.length) { m = free[j]; p = j + 1; } }
+    if (m) { used.add(m); return [m, c]; }
+    return [null, c];
+  });
+  [...o.childNodes].forEach(c => { if (!used.has(c)) c.remove(); });
+  let cur = o.firstChild;
+  for (const [m, c] of plan) {
+    if (m) { if (m === cur) cur = cur.nextSibling; else o.insertBefore(m, cur); morph(m, c); continue; }
+    o.insertBefore(c, cur);
+    if (c.nodeType !== 1) continue;
+    if (c.matches('.task,.row,.blk,.gcard,.sub,.jentry')) c.classList.add('pop');
+    const af = c.matches('[autofocus]') ? c : c.querySelector('[autofocus]'); if (af) setTimeout(() => af.focus(), 0);
+  }
+}
+function patch(root, html) { const t = document.createElement('template'); t.innerHTML = html; morphKids(root, t.content); }
+
 function render(anim) {
+  flushLater();
   paintHeader();
+  hideTip();
   const v = $('#view');
   const keep = captureUI(v);
-  v.innerHTML = VIEWS[route].html();
+  if (anim) v.innerHTML = VIEWS[route].html(); else patch(v, VIEWS[route].html());
   v.className = 'view v-' + route + (anim ? ' enter' : '');
   if (anim) { v.scrollTop = 0; } else restoreUI(v, keep);
-  if (VIEWS[route].mount) VIEWS[route].mount(v, anim);
-  fitPage();
-  renderDrawer();
   if (typeof paintTimer === 'function') paintTimer();
+  fitPage();
+  if (VIEWS[route].mount) VIEWS[route].mount(v, anim);
+  renderDrawer();
   pending = false;
 }
 // render later if the person is typing (sync, clock ticks)
@@ -123,7 +181,13 @@ function fitPage() {
   const top = v.getBoundingClientRect().top + window.scrollY;
   document.documentElement.style.setProperty('--pageH', Math.max(520, Math.floor(window.innerHeight - top - 22)) + 'px');
 }
-window.addEventListener('resize', () => fitPage());
+window.addEventListener('resize', () => { fitPage(); slideTab(); });
+// the white pill glides to the open tab
+function slideTab() {
+  const t = $('#tabs'), b = t && t.querySelector('.on'); if (!b) return;
+  t.style.setProperty('--tx', b.offsetLeft + 'px'); t.style.setProperty('--tw', b.offsetWidth + 'px');
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(slideTab);
 function softRender() { if (isTyping() || ptr) pending = true; else render(false); }
 function flush() { if (pending && !ptr && !isTyping()) render(false); }
 
@@ -141,9 +205,9 @@ function paintHeader() {
   $('#date').textContent = `${DAYS[n.getDay()]}, ${MON[n.getMonth()]} ${n.getDate()}, ${n.getFullYear()}`;
   $('#greet').textContent = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night';
   const nm = $('#name'); if (document.activeElement !== nm) nm.textContent = st.name || 'Wanderer';
-  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === route));
+  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === route)); slideTab();
   const t = typeof summaryTiles === 'function' ? summaryTiles() : [];
-  $('#summary').innerHTML = t.map(i => `<button class="sum ${i.hot ? 'hot' : ''}" data-act="go" data-v="${i.go}"><span>${esc(i.l)}</span><b>${esc(i.b)}</b></button>`).join('');
+  patch($('#summary'), t.map(i => `<button class="sum ${i.hot ? 'hot' : ''}" data-act="go" data-v="${i.go}"><span>${esc(i.l)}</span><b>${esc(i.b)}</b></button>`).join(''));
 }
 
 /* ---------- events ---------- */
@@ -163,7 +227,7 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const h = FORM[f.dataset.form]; if (!h) return;
   const r = h(f);
-  if (r !== false) render(false);
+  if (r !== false) { f.reset(); render(false); }
 });
 document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (el && INPUT[el.dataset.in]) INPUT[el.dataset.in](el, e); });
 document.addEventListener('change', e => {
@@ -195,7 +259,9 @@ function renderDrawer(first) {
   const h = DRAWERS[drawer.kind] ? DRAWERS[drawer.kind](drawer.id, drawer.k) : null;
   if (h == null) { drawer = null; return renderDrawer(); }
   const keep = captureUI(d);
-  d.innerHTML = `<div class="dr-in" data-scroll="drawer">${h}</div>`;
+  const html = `<div class="dr-in" data-scroll="drawer">${h}</div>`, who = drawer.kind + ':' + drawer.id;
+  if (first || d.dataset.who !== who) d.innerHTML = html; else patch(d, html);
+  d.dataset.who = who;
   if (!first) restoreUI(d, keep);
   d.classList.add('on'); $('#scrim').classList.add('on'); d.setAttribute('aria-hidden', 'false');
   if (first) { const i = d.querySelector('[autofocus]'); if (i) i.focus({ preventScroll: true }); }
@@ -214,17 +280,28 @@ function toast(msg, undo) {
 }
 ACT['toast-undo'] = () => { if (toastUndo) toastUndo(); toastUndo = null; $('#toast').classList.remove('on'); };
 
+/* ---------- instant tooltips for charts and grids ---------- */
+function hideTip() { const t = $('#tip'); if (t) t.classList.remove('on'); }
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest && e.target.closest('[data-tip]'), t = $('#tip');
+  if (!el || !el.dataset.tip) { hideTip(); return; }
+  const r = (el.querySelector('i') || el).getBoundingClientRect();
+  t.textContent = el.dataset.tip; t.classList.add('on');
+  const w = t.offsetWidth / 2 + 8;
+  t.style.left = clamp(r.left + r.width / 2, w, innerWidth - w) + 'px'; t.style.top = Math.max(38, r.top - 8) + 'px';
+});
+
 /* ---------- small UI pieces ---------- */
 function ring(p, size = 56, sw = 5, inner = '') {
   const r = (size - sw) / 2, c = 2 * Math.PI * r;
-  return `<div class="ring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle class="rt" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}"/><circle class="rp" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - clamp(p, 0, 100) / 100)}"/></svg><span>${inner}</span></div>`;
+  return `<div class="ring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle class="rt" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}"/><circle class="rp" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" style="--c:${c.toFixed(1)};stroke-dasharray:${c.toFixed(1)};stroke-dashoffset:${(c * (1 - clamp(p, 0, 100) / 100)).toFixed(1)}"/></svg><span>${inner}</span></div>`;
 }
 // vertical bars; vals: numbers; opts: goal, labels[], tips[], hi(index), h
 function bars(vals, o = {}) {
   const mx = Math.max(o.min || 1, o.goal || 0, ...vals);
   const g = o.goal ? `<div class="goal-line" style="bottom:${o.goal / mx * 100}%"><span>${esc(o.goalLabel || '')}</span></div>` : '';
   return `<div class="bars ${o.cls || ''}" style="height:${typeof o.h === 'string' ? o.h : (o.h || 90) + 'px'}">${g}${vals.map((v, i) =>
-    `<div class="b ${i === o.hi ? 'hi' : ''} ${o.over && o.goal && v > o.goal ? 'over' : ''}" title="${esc(o.tips ? o.tips[i] : v)}"><i style="height:${v > 0 ? Math.max(3, v / mx * 100) : 0}%"></i></div>`).join('')}</div>` +
+    `<div class="b ${i === o.hi ? 'hi' : ''} ${o.over && o.goal && v > o.goal ? 'over' : ''}" data-tip="${esc(o.tips ? o.tips[i] : v)}"><i style="height:${v > 0 ? Math.max(3, v / mx * 100) : 0}%"></i></div>`).join('')}</div>` +
     (o.labels ? `<div class="bar-labels">${o.labels.map(l => `<span>${esc(l)}</span>`).join('')}</div>` : '');
 }
 // line chart for a series with gaps (null)
@@ -235,7 +312,8 @@ function line(vals, o = {}) {
   if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
   const n = Math.max(1, vals.length - 1), X = i => i / n * 100, Y = v => 36 - (v - lo) / (hi - lo) * 32;
   const d = pts.map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(2) + ' ' + Y(p[1]).toFixed(2)).join(' ');
-  return `<div class="line" style="height:${typeof o.h === 'string' ? o.h : (o.h || 90) + 'px'}"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>${pts.map(p =>
-    `<i style="left:${X(p[0])}%;top:${Y(p[1]) / 40 * 100}%" title="${esc(o.tips ? o.tips[p[0]] : p[1])}"></i>`).join('')}</div>`;
+  const x0 = X(pts[0][0]).toFixed(2), x1 = X(pts[pts.length - 1][0]).toFixed(2);
+  return `<div class="line ${pts.length > 14 ? 'dense' : ''}" style="height:${typeof o.h === 'string' ? o.h : (o.h || 90) + 'px'}"><svg viewBox="0 0 100 40" preserveAspectRatio="none">${pts.length > 1 ? `<path class="ar" d="${d} L${x1} 40 L${x0} 40Z"/>` : ''}<path d="${d}" vector-effect="non-scaling-stroke"/></svg>${pts.map(p =>
+    `<i style="left:${X(p[0])}%;top:${Y(p[1]) / 40 * 100}%" data-tip="${esc(o.tips ? o.tips[p[0]] : '')}"></i>`).join('')}</div>`;
 }
 const empty = t => `<div class="empty">${t}</div>`;
