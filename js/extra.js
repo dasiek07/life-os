@@ -4,8 +4,8 @@
    ========================================================================== */
 const GUIDE = [
   ['Today', ['The ring is your 24 hours. The outer band is your plan, the thin inner band is what you really focused on.', 'Add a block with <b>14:00–15:30 Gym</b>. End it with <b>daily</b>, <b>weekdays</b> or <b>weekly</b> to repeat it.', 'Drag a task from the left onto the ring to give it a time.', 'Click any block, task or deadline to change it.']],
-  ['Tasks', ['Type naturally: <b>lab report fri 14:00 !1 #physics</b>. !1 is high priority, # is a tag.', '<b>every day</b>, <b>every mon</b> or <b>every month</b> makes it come back after you finish it.', 'Switch to <b>Board</b> and drag cards between days, priorities or tags.', 'Point at a task for quick buttons: focus on it, or move it.']],
-  ['Focus', ['Pick a type of work and press <b>Start</b>. Start and end times are saved for you.', 'Doing something else? Click its type. The last block is saved and the next one starts.', 'Forgot to track? Drag along the timeline, or fill a gap in the list.', '<b>Week</b> shows seven days side by side. Copy gives you the week as text.', 'Click a block to change its type, times or note.']],
+  ['Tasks', ['Type naturally: <b>lab report fri 14:00 !1 #physics</b>. !1 is high priority, # is a tag.', '<b>every day</b>, <b>every mon</b> or <b>every month</b> makes it come back after you finish it.', 'Every planet is a day. The bigger it is, the more there is to do. Click one to open it.', 'Drag a task onto a planet to move it to that day.', 'Click a task to see its steps, notes and dates on the right. <b>↑ ↓</b> moves through the list.']],
+  ['Focus', ['Tap a type of work and it starts. Tap it again to pause.', 'Doing something else now? Tap that. The last block is saved with its times and the next one starts.', 'Forgot to track? Type <b>9-10:30 study integrals</b> or <b>45m coding</b>, drag around the ring, or fill a gap in the log.', '<b>Week</b> shows seven days side by side. Copy gives you the week as text.', 'Click a block to change its type, times or note.']],
   ['Journal', ['Pick a moon for your mood, write one sentence, tag the day.', 'Click any day in the year to open it in the Vault.', 'Search your lines, or press ↻ for another question.']],
   ['Vault', ['Every star is a day. Brighter means more happened.', 'Choose what the stars show in the top right of the galaxy.', 'Search looks through everything you ever wrote.']],
   ['Money', ['Add an expense in two steps: amount, category. Known notes pick the category for you.', 'Open a transaction and press <b>Repeat every month</b> for rent or subscriptions.', 'Tap the balance to match it with your bank.']],
@@ -60,9 +60,11 @@ $('#qb').addEventListener('keydown', e => {
 const TOUR = [
   ['today', '.h-orbit', 'Your day', 'The ring is 24 hours. Outer band: your plan. Inner band: what you really focused on. Add a block below, like “14:00–15:30 Gym”.'],
   ['today', '.h-tasks', 'Tasks for today', 'Type “lab report fri 14:00 !1” and the date, time and priority are understood. Drag a task onto the ring to plan it.'],
-  ['tasks', '.tmain', 'All your tasks', 'Sorted by when they are due. Switch to Board to drag them between days, or group them by priority or tag.'],
-  ['focus', '.f-timer', 'What are you doing now?', 'Pick a type of work, press Start. When you change to something else, click its type and the last block is saved.'],
-  ['focus', '.f-main', 'From when to when', 'Every block lands on this line with its start and end. Drag on an empty part to add something you forgot. Week shows all seven days.'],
+  ['tasks', '.tkr', 'Your week as planets', 'Bigger means more to do. Click a day to open it, or drag a task onto it to move it there.'],
+  ['tasks', '.tkd', 'Everything about one task', 'Click a task and its date, steps and notes are right here. Nothing opens on top of your list.'],
+  ['focus', '.fx-l', 'One tap to track', 'Tap what you are doing and it starts. Tap something else and the last block is saved for you.'],
+  ['focus', '.fx-c', 'From when to when', 'The thick ring is what you did, the thin one is your plan. Drag around it to add something you forgot.'],
+  ['focus', '.fx-r', 'The log', 'Every block with its start and end. Type “9-10:30 study integrals” to add one by hand.'],
   ['money', '.m-add', 'Money', 'An amount, a category, done. Open a transaction to make it repeat every month.'],
   ['journal', '.j-today', 'One line a day', 'Pick a moon for your mood and write one honest sentence.'],
   ['vault', '.v-galaxy', 'Your galaxy', 'Every star is a day you lived. Click one to see everything that happened.'],
@@ -96,14 +98,39 @@ ACT['tour-go'] = el => { tourGo(+el.dataset.v); return false; };
 ACT['tour-end'] = () => { tourEnd(); return false; };
 addEventListener('resize', () => { if (tour) tourShow(); });
 
-/* ---------- start animation: an orbit draws itself, a dot goes round, the app opens ---------- */
+/* ---------- start animation ----------
+   You fly in through the stars, slow down, a ring of light draws itself, then it
+   flies into place as the ring of the page and the cards settle around it. */
+let introOn = false;
 function introPlay() {
-  const e = $('#intro'); if (!e) return;
-  e.classList.remove('out', 'off'); e.classList.add('go');
-  document.body.classList.add('booting');
-  let done = false;
-  const end = () => { if (done) return; done = true; e.classList.add('out'); document.body.classList.remove('booting'); document.body.classList.add('booted'); setTimeout(() => { e.classList.add('off'); e.classList.remove('go', 'out'); document.body.classList.remove('booted'); }, 750); };
-  setTimeout(end, 1750);
-  e.onclick = end; addEventListener('keydown', end, { once: true });
+  const e = $('#intro'); if (!e || introOn) return; introOn = true;
+  const B = document.body, ring = $('.i-ring', e), word = $('.i-word', e), A = [], ez = 'cubic-bezier(.16,1,.3,1)';
+  const an = (el, kf, o) => { if (!el) return null; const x = el.animate(kf, { fill: 'both', easing: ez, ...o }); A.push(x); return x; };
+  e.className = 'intro go'; B.classList.add('booting');
+  BG.warp(2.2, 2100);
+  an($('.i-core', e), [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: .35 }, { transform: 'scale(7)', opacity: 0 }], { duration: 900, delay: 60, easing: 'ease-out' });
+  an($('.i-a', e), [{ strokeDashoffset: 1, opacity: 0 }, { opacity: 1, offset: .1 }, { strokeDashoffset: 0, opacity: 1 }], { duration: 1050, delay: 260, easing: 'cubic-bezier(.6,0,.15,1)' });
+  an($('.i-b', e), [{ strokeDashoffset: -1, opacity: 0 }, { opacity: .55, offset: .1 }, { strokeDashoffset: 0, opacity: .55 }], { duration: 950, delay: 420, easing: 'cubic-bezier(.6,0,.15,1)' });
+  an($('.i-sat', e), [{ transform: 'rotate(0deg)', opacity: 0 }, { opacity: 1, offset: .1 }, { transform: 'rotate(360deg)', opacity: 1 }], { duration: 1050, delay: 260, easing: 'cubic-bezier(.6,0,.15,1)' });
+  an(ring, [{ transform: 'rotate(-50deg) scale(.7)' }, { transform: 'none' }], { duration: 1300, delay: 200 });
+  $$('span', word).forEach((s, i) => an(s, [{ opacity: 0, transform: `translateX(${(i - 3) * 16}px)` }, { opacity: 1, transform: 'none' }], { duration: 900, delay: 520 + Math.abs(i - 3) * 45 }));
+  let step = 0; const timers = [];
+  const land = () => {
+    if (step) return; step = 1; timers.forEach(clearTimeout);
+    B.classList.remove('booting');
+    const dial = $('#view .dial'), r0 = ring.getBoundingClientRect(), cx = innerWidth / 2, cy = innerHeight / 2;
+    let to = 'scale(5)';
+    if (dial && r0.width) { const d = dial.getBoundingClientRect(), z = Math.min(d.width, d.height); to = `translate(${d.left + d.width / 2 - (r0.left + r0.width / 2)}px,${d.top + d.height / 2 - (r0.top + r0.height / 2)}px) scale(${z * .77 / (r0.width * .7)})`; }
+    an(ring, [{ transform: 'none', opacity: 1 }, { opacity: 1, offset: .6 }, { transform: to, opacity: 0 }], { duration: 850, easing: 'cubic-bezier(.5,0,.1,1)' });
+    an(word, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.12)' }], { duration: 320, easing: 'ease-in' });
+    // the page gathers itself from the middle outwards
+    [...$$('.top > *, .bar > *'), ...$$('#view .card')].forEach(c => {
+      const r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy, dist = Math.hypot(dx, dy), k = 46 / Math.max(1, dist);
+      an(c, [{ opacity: 0, transform: `translate(${dx * k}px,${dy * k}px) scale(.965)` }, { opacity: 1, transform: 'none' }], { duration: 800, delay: 260 + dist * .28, fill: 'backwards' });
+    });
+    setTimeout(() => { e.className = 'intro off'; A.forEach(x => x.cancel()); introOn = false; removeEventListener('keydown', land); }, 1450);
+  };
+  timers.push(setTimeout(land, 1480));
+  e.onclick = land; addEventListener('keydown', land);
 }
 ACT['intro-play'] = () => { introPlay(); return false; };

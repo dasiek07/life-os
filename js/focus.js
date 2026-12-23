@@ -12,7 +12,7 @@ const T = L.timer && L.timer.segs ? L.timer : (L.timer = (o => {
 })(L.timer || {}));
 
 /* ---------- types of work ---------- */
-const TINTS = { quiet: ['#ffffff', '#b4c3f0', '#8a93a6', '#d8cdbd', '#a9c4bd', '#6f7687', '#c3b3d1', '#94a88f'], colour: ['#8fb0ff', '#86d3ba', '#e6c787', '#c8a2ee', '#e59aa9', '#8fd0ec', '#bccf87', '#bdbdc9'] };
+const TINTS = { quiet: ['#f1f2f6', '#8ea8ea', '#7cc3b4', '#d8c59d', '#b49be0', '#8891a5', '#d99aab', '#a3c78f'], colour: ['#6f9bff', '#4fd1a5', '#f0c869', '#bd84f5', '#f0819a', '#62c8f2', '#b5d95c', '#c9c9d6'] };
 const ftypes = () => SET().ftypes || [];
 const tint = i => (TINTS[SET().ftint] || TINTS.quiet)[i % 8];
 function typeOf(id) { const l = ftypes(), i = l.findIndex(t => t.id === id); return i < 0 ? { id: '', n: 'No type', c: '#5d5d66' } : { ...l[i], c: tint(i) }; }
@@ -254,69 +254,125 @@ ACT['f-copy'] = () => {
   navigator.clipboard.writeText(out.join('\n')).then(() => toast('Week copied as text'), () => toast('Could not reach the clipboard'));
   return false;
 };
-FORM['sess-add'] = f => {
-  const k = $('#sDate', f).value, a = toMin($('#sFrom', f).value), b = toMin($('#sTo', f).value);
-  if (!k || a == null || b == null) { toast('Pick a day, a start and an end'); return false; }
-  const r = addManual(k, a, b, $('#sLabel', f).value.trim(), $('#sType', f).value); if (!r) return false;
-  L.fDay = k; saveL(); toast(`${dur(b > a ? r.min : b + 1440 - a)} added`);
-};
 function byType(list) { const m = {}; list.forEach(x => { m[x.cat || ''] = (m[x.cat || ''] || 0) + x.min; }); return Object.entries(m).map(([id, v]) => ({ t: typeOf(id), v })).sort((a, b) => b.v - a.v); }
 const typeBars = list => { const l = byType(list), mx = l.length ? l[0].v : 1, sum = l.reduce((a, x) => a + x.v, 0); return l.map(x => `<div class="hbar ty-b" style="--c:${x.t.c}"><span><i class="tdot"></i>${esc(x.t.n)}</span><i><i style="width:${x.v / mx * 100}%"></i></i><b>${dur(x.v)} <small>${Math.round(x.v / sum * 100)}%</small></b></div>`).join('') || empty('Nothing here yet.'); };
 
-function focusDay(k) {
-  const l = sessOn(k), lo = HOURS0([k]), sum = minOn(k), g = SET().focusGoal;
-  let rows = '', prev = null;
+/* one tap: start this type, pause it, or save the last block and switch to it */
+ACT['tm-tap'] = el => {
+  const id = el.dataset.v;
+  if (!T.brk && active() && T.cat === id) { tmToggle(); return; }
+  if (T.brk) tmReset();
+  else if (active() && elapsed() >= 60000) { const r = tmFinish(Date.now(), true); T.label = ''; T.taskId = ''; if (r) toast(`${dur(r.min)} of ${typeOf(r.cat).n} saved. Now: ${typeOf(id).n}`); }
+  else if (active()) { T.cat = id; if (!T.run) tmStart(); saveL(); return; }
+  T.cat = id; tmStart(); BG.warp(.12, 900);
+};
+ACT['tm-open'] = () => { if (active() && !T.brk) { T.mode = 'up'; saveL(); return; } T.mode = 'up'; saveL(); };
+
+/* "9-10:30 study integrals", "45m coding", "14:00 to 15 reading paper" -> a block */
+function parseLog(str, k) {
+  let s = ' ' + str + ' ', a = null, b = null, m = s.match(/\s(\d{1,2})(?:[:.](\d{2}))?\s*(?:-|–|—|to)\s*(\d{1,2})(?:[:.](\d{2}))?(?=\s)/i);
+  if (m) { a = +m[1] * 60 + +(m[2] || 0); b = +m[3] * 60 + +(m[4] || 0); if (+m[1] > 23 || +m[3] > 24 || +(m[2] || 0) > 59 || +(m[4] || 0) > 59) return null; s = s.replace(m[0], ' '); }
+  else if ((m = s.match(/\s(?:(\d{1,2})\s*h(?:ours?|r)?)?\s*(?:(\d{1,3})\s*m(?:in(?:utes?)?)?)?(?=\s)/i)) && (m[1] || m[2])) { const n = +(m[1] || 0) * 60 + +(m[2] || 0); b = k === today() ? nowMin() : 1080; a = Math.max(0, b - n); s = s.replace(m[0], ' '); }
+  else return null;
+  let cat = ''; const w = s.trim().split(/\s+/).filter(Boolean);
+  if (w[0] && w[0].length > 2) { const t = ftypes().find(x => x.n.toLowerCase() === w[0].toLowerCase()) || ftypes().find(x => x.n.toLowerCase().startsWith(w[0].toLowerCase())); if (t) { cat = t.id; w.shift(); } }
+  const label = w.join(' ');
+  return { a, b, cat: cat || typeFor(label) || T.cat || (ftypes()[0] || {}).id || '', label };
+}
+INPUT['log-preview'] = el => { const p = parseLog(el.value, fDay()), x = el.form.nextElementSibling; x.innerHTML = !el.value.trim() ? '' : p ? `<span class="pc">${fromMin(p.a)}–${fromMin(p.b)}</span><span class="pc"><i class="tdot" style="--c:${typeOf(p.cat).c}"></i> ${esc(typeOf(p.cat).n)}</span>${p.label ? `<span class="pc">${esc(p.label)}</span>` : ''}` : '<span class="pc">Start with a time: 9-10:30 or 45m</span>'; };
+FORM['log-add'] = f => {
+  const i = f.querySelector('input'), k = fDay(), p = parseLog(i.value, k); if (!i.value.trim()) return false;
+  if (!p) { toast('Start with a time, like 9-10:30 or 45m'); return false; }
+  const r = addManual(k, p.a, p.b, p.label, p.cat); if (!r) return false;
+  i.value = ''; f.nextElementSibling.innerHTML = ''; toast(`${dur(p.b > p.a ? r.min : p.b + 1440 - p.a)} of ${typeOf(p.cat).n} added`);
+};
+
+/* ---------- the 24 hour ring: thin = plan, thick = what you did ---------- */
+const FR = 150, farc = (a, b) => arc(FR, a, Math.min(1439.5, Math.max(a + 3, b)));
+function focusDial(k) {
+  const isT = k === today(), g = SET().focusGoal, sum = minOn(k); let s = '';
+  for (let i = 0; i < 48; i++) { const h = i / 2, a = ang(i * 30), mj = h % 3 === 0, [x1, y1] = pt(mj ? 173 : 177, a), [x2, y2] = pt(181, a); s += `<line class="tick ${mj ? 'h' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; if (mj) { const [lx, ly] = pt(192, a); s += `<text class="hl sm" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}">${pad(h)}</text>`; } }
+  blocksFor(k).forEach(b => { s += `<path class="fpl" d="${arc(168, b.a, Math.min(1439, Math.max(b.b, b.a + 4)))}" data-tip="${esc(`Plan ${b.s}–${b.e} · ${b.n}`)}"/>`; });
+  s += `<circle class="ftr2" cx="200" cy="200" r="${FR}"/>`;
+  sessOn(k).forEach(x => segsOf(x).forEach((q, i) => { const [a, b] = span(q, k), t = typeOf(x.cat); s += `<path class="fa" style="--c:${t.c}" data-act="sess-open" data-id="${x.id}" data-s="${i}" d="${farc(a, b)}" data-tip="${esc(`${fromMin(a)}–${b === 1440 ? '24:00' : fromMin(b)} · ${t.n}${x.label ? ' · ' + x.label : ''}`)}"/>`; }));
+  if (isT) liveSegs().filter(q => keyOf(q[0]) === k).forEach(q => { const [a, b] = span(q, k); s += `<path class="fa live" style="--c:${typeOf(T.cat).c}" d="${farc(a, b)}"/>`; });
+  // inner line: the countdown while a timer runs, otherwise the way to the daily goal
+  const c = 2 * Math.PI * 126, part = active() && isT ? ringPart() : g ? Math.min(1, sum / g) : 0;
+  s += `<circle class="fin" cx="200" cy="200" r="126"/><circle class="fin2" ${active() && isT ? 'data-tm="ring"' : ''} data-c="${c.toFixed(1)}" cx="200" cy="200" r="126" transform="rotate(-90 200 200)" style="stroke-dasharray:${c.toFixed(1)};stroke-dashoffset:${(c * (1 - part)).toFixed(1)}"/>`;
+  if (isT) { const an = ang(nowMin()), [x1, y1] = pt(134, an), [x2, y2] = pt(170, an); s += `<line class="fhand" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; }
+  return s + '<path class="fghost" id="fGhost"/>';
+}
+// drag around the ring = write down that time
+let fdr = null;
+const fAng = (el, e) => { const r = el.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; return { m: ((Math.atan2(y, x) / Math.PI * 720 + 360) + 1440) % 1440, d: Math.hypot(x, y) / Math.min(r.width, r.height) * 400 }; };
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest && e.target.closest('[data-fdial]'); if (!el || e.button || e.target.closest('.fa,button')) return;
+  const p = fAng(el, e); if (p.d < 128 || p.d > 186) return; e.preventDefault();
+  fdr = { el, k: el.dataset.fdial, st: Math.round(p.m / 5) * 5, prev: p.m, acc: 0 };
+});
+const fdrSpan = () => { const e = Math.round((fdr.st + fdr.acc) / 5) * 5; return [clamp(Math.min(fdr.st, e), 0, 1435), clamp(Math.max(fdr.st, e), 5, 1440)]; };
+document.addEventListener('pointermove', e => {
+  if (!fdr) return; const p = fAng(fdr.el, e); let d = p.m - fdr.prev; if (d > 720) d -= 1440; if (d < -720) d += 1440; fdr.acc += d; fdr.prev = p.m;
+  const [a, b] = fdrSpan(); $('#fGhost').setAttribute('d', b > a ? farc(a, b) : ''); const n = $('#fNote'); n.textContent = `${fromMin(a)} – ${b === 1440 ? '24:00' : fromMin(b)} · ${dur(b - a)}`; n.classList.add('on');
+});
+const fdrEnd = ok => {
+  if (!fdr) return; const [a, b] = fdrSpan(), k = fdr.k, mv = Math.abs(fdr.acc) >= 4; fdr = null; const g = $('#fGhost'), n = $('#fNote'); if (g) g.setAttribute('d', ''); if (n) n.classList.remove('on');
+  if (!ok || !mv || b - a < 5) return; const r = addManual(k, a, b, '', T.cat || (ftypes()[0] || {}).id || ''); if (r) setTimeout(() => { render(false); openDrawer('sess', r.id); }, 0);
+};
+document.addEventListener('pointerup', () => fdrEnd(true)); document.addEventListener('pointercancel', () => fdrEnd(false));
+
+/* ---------- Focus tab ---------- */
+function focusLauncher() {
+  const k = today(), mins = {}; sessOn(k).forEach(x => { mins[x.cat || ''] = (mins[x.cat || ''] || 0) + x.min; });
+  const mx = Math.max(60, ...Object.values(mins)), on = active() && !T.brk;
+  return `<section class="card fx-l tm-box"><div class="ch"><h2>What are you doing?</h2></div>
+    <input class="tm-label" id="tmLabellg" data-in="tm-label" list="tmTasks" value="${esc(T.label || '')}" placeholder="Task or topic (optional)" autocomplete="off"><datalist id="tmTasks">${openTasks().sort(taskCmp).slice(0, 40).map(t => `<option value="${esc(t.title)}">`).join('')}</datalist>
+    <div class="fxt" data-scroll="fxt">${ftypes().map((t, i) => { const cur = on && T.cat === t.id; return `<button class="fxr ${cur ? 'on' : ''} ${!on && T.cat === t.id ? 'last' : ''}" style="--c:${tint(i)};--w:${((mins[t.id] || 0) / mx * 100).toFixed(1)}%" data-act="tm-tap" data-v="${t.id}"><i class="fdot"></i><span><b>${esc(t.n)}</b><small>${cur ? (T.run ? 'since ' + hm((T.segs[0] || [T.seg])[0]) : 'paused') : mins[t.id] ? dur(mins[t.id]) + ' today' : 'not yet today'}</small></span><em>${cur && T.run ? '❚❚' : '▶'}</em></button>`; }).join('')}</div>
+    <div class="fxm"><small>Stop by itself after</small><div class="segs"><button class="seg ${T.mode === 'up' ? 'on' : ''}" data-act="tm-open">Never</button>${SET().lens.map(m => `<button class="seg ${T.mode === 'down' && T.m === m ? 'on' : ''}" data-act="tm-len" data-m="${m}">${m}m</button>`).join('')}</div></div>
+    <button class="link" data-act="settings-open" data-sec="focus">Edit types, goal and lengths</button></section>`;
+}
+function weekDots(k) {
+  const ws = weekStart(k), ks = [...Array(7)].map((_, i) => addDays(ws, i)), mx = Math.max(60, SET().focusGoal || 0, ...ks.map(minOn));
+  return `<div class="fwk">${ks.map(d => `<button class="${d === k ? 'on' : ''}" data-act="f-pick" data-k="${d}" ${d > today() ? 'disabled' : ''} data-tip="${esc(`${fmtDate(d)}: ${dur(minOn(d))}`)}"><span>${byType(sessOn(d)).reverse().map(x => `<i style="height:${(x.v / mx * 100).toFixed(1)}%;background:${x.t.c}"></i>`).join('')}</span><small>${DAY3[parseKey(d).getDay()]}</small></button>`).join('')}</div>`;
+}
+function focusMid(k) {
+  const isT = k === today(), g = SET().focusGoal, sum = minOn(k), on = active() && isT, t = typeOf(T.cat);
+  const mid = on ? `<div class="fxn" style="--c:${T.brk ? '#aeb9d6' : t.c}"><i class="tdot"></i>${T.brk ? 'Break' : esc(t.n)}</div><div class="fxc" data-tm="time">${pad2t(shownSec())}</div><div class="fxs">${T.label && !T.brk ? esc(T.label) : '<span data-tm="state"></span>'}</div>
+      <div class="fbtns center"><button class="btn primary" data-act="tm-go">${T.run ? 'Pause' : 'Resume'}</button><button class="btn" data-act="tm-stop">${T.brk ? 'End break' : 'Finish'}</button></div>`
+    : `<div class="fxn">${isT ? 'Tracked today' : fmtDate(k)}</div><div class="fxc">${sum ? dur(sum) : '0m'}</div><div class="fxs">${g ? (sum >= g ? 'goal reached' : `${dur(g - sum)} to your goal`) : ''}</div>${isT ? `<div class="fbtns center"><button class="btn primary" data-act="tm-go">Start ${esc(typeOf(T.cat || (ftypes()[0] || {}).id).n)}</button></div>` : ''}`;
+  return `<section class="card fx-c tm-box">${focusHead(k, 'day')}
+    <div class="fxd dial-wrap" data-fdial="${k}">${dialOrbits(k, FR)}<svg class="dial" viewBox="0 0 400 400">${focusDial(k)}</svg><div class="fx-mid">${mid}</div><div class="fnote" id="fNote"></div></div>
+    ${weekDots(k)}</section>`;
+}
+function focusHead(k, v) {
+  const ws = weekStart(k), wk = v === 'week';
+  return `<div class="ch"><div class="segs">${[['day', 'Day'], ['week', 'Week']].map(([i, l]) => `<button class="seg ${v === i ? 'on' : ''}" data-act="f-view" data-v="${i}">${l}</button>`).join('')}</div>
+    <div class="daynav"><button class="ic" data-act="f-day" data-v="-1" aria-label="Earlier">‹</button><b>${wk ? `${fmtDate(ws, { day: false })} – ${fmtDate(addDays(ws, 6), { day: false })}` : relDay(k)}</b><button class="ic" data-act="f-day" data-v="1" ${(wk ? addDays(ws, 6) >= today() : k >= today()) ? 'disabled' : ''} aria-label="Later">›</button>${k !== today() ? '<button class="ic" data-act="f-day" data-v="0">Today</button>' : ''}${wk ? '<button class="ic" data-act="f-copy" data-v="copy" title="Copy this week as text">Copy</button>' : ''}</div></div>`;
+}
+function focusLog(k) {
+  const l = sessOn(k), sum = minOn(k), out = []; let prev = null;
   l.forEach(x => {
-    const a = minOf(x.start), gap = prev == null ? 0 : a - prev;
-    if (gap >= 20) rows += `<button class="gap" data-act="f-gap" data-k="${k}" data-s="${prev}" data-v="${a}" title="Fill this gap"><span>${fromMin(prev)}–${fromMin(a)}</span><i></i><em>${dur(gap)} not tracked · fill in</em></button>`;
-    const t = typeOf(x.cat);
-    rows += `<div class="row srow" data-act="sess-open" data-id="${x.id}" style="--c:${t.c}"><span class="tm">${hm(x.start)}–${hm(endOf(x))}</span><i class="tdot"></i><span class="t">${esc(x.label || t.n)}<small>${x.label ? esc(t.n) : ''}${x.note ? (x.label ? ' · ' : '') + esc(x.note.slice(0, 60)) : ''}</small></span><b>${dur(x.min)}</b><button class="x" data-act="sess-del" data-id="${x.id}" aria-label="Delete block">×</button></div>`;
-    const e = endOf(x); prev = keyOf(e) === k ? Math.max(prev || 0, minOf(e)) : 1440;
+    const a = minOf(x.start), gap = prev == null ? 0 : a - prev, t = typeOf(x.cat), e = endOf(x);
+    if (gap >= 20) out.push(`<button class="gap" data-act="f-gap" data-k="${k}" data-s="${prev}" data-v="${a}" title="Fill this gap"><i></i><em>${dur(gap)} free · fill in</em><i></i></button>`);
+    out.push(`<div class="row lrow" data-act="sess-open" data-id="${x.id}" style="--c:${t.c}"><span class="lt"><b>${hm(x.start)}</b><small>${hm(e)}</small></span><i class="lb"></i><span class="t">${esc(x.label || t.n)}<small>${x.label ? esc(t.n) : ''}${x.note ? (x.label ? ' · ' : '') + esc(x.note.slice(0, 60)) : ''}</small></span><b>${dur(x.min)}</b><button class="x" data-act="sess-del" data-id="${x.id}" aria-label="Delete block">×</button></div>`);
+    prev = keyOf(e) === k ? Math.max(prev || 0, minOf(e)) : 1440;
   });
-  return `<div class="tlw">${track(k, lo, true)}${hourRow(lo)}</div>
-    <div class="fsplit"><div class="list" data-scroll="flog">${rows || empty(k === today() ? 'Press Start, or drag along the line above to write down what you already did.' : 'Nothing tracked on this day. Drag along the line to add it.')}</div>
-    <div class="fsum"><div class="fgoal">${ring(g ? sum / g * 100 : sum ? 100 : 0, 92, 6, `<em class="rv"><b>${dur(sum)}</b><small>${g ? 'of ' + dur(g) : 'tracked'}</small></em>`)}</div>${typeBars(l)}</div></div>`;
+  if (k === today() && active() && !T.brk) { const t = typeOf(T.cat); out.push(`<div class="row lrow now" style="--c:${t.c}"><span class="lt"><b>${hm((T.segs[0] || [T.seg])[0])}</b><small>now</small></span><i class="lb"></i><span class="t">${esc(T.label || t.n)}<small>${T.label ? esc(t.n) : T.run ? 'running' : 'paused'}</small></span><b data-tm="time">${pad2t(shownSec())}</b></div>`); }
+  const ty = byType(l);
+  return `<section class="card fx-r"><div class="ch"><h2>Log</h2><span class="meta">${l.length ? `${plural(l.length, 'block')} · ${dur(sum)}` : relDay(k)}</span></div>
+    ${ty.length ? `<div class="shr">${ty.map(x => `<i style="flex:${x.v};background:${x.t.c}" data-tip="${esc(`${x.t.n}: ${dur(x.v)}`)}"></i>`).join('')}</div><div class="shl">${ty.slice(0, 4).map(x => `<span><i class="tdot" style="--c:${x.t.c}"></i>${esc(x.t.n)} ${Math.round(x.v / sum * 100)}%</span>`).join('')}</div>` : ''}
+    <div class="list" data-scroll="flog">${out.reverse().join('') || empty(k === today() ? 'Tap a type on the left to start. Every block lands here with its start and end.' : 'Nothing tracked. Add it below, or drag around the ring.')}</div>
+    <form class="adder" data-form="log-add"><input id="qLog" data-quick data-in="log-preview" placeholder="Forgot one? 9-10:30 study integrals" autocomplete="off"><button class="plus" aria-label="Add block">+</button></form><div class="qprev"></div></section>`;
 }
 function focusWeek(k) {
-  const ws = weekStart(k), ks = [...Array(7)].map((_, i) => addDays(ws, i)), lo = HOURS0(ks), l = ks.flatMap(sessOn), pv = ks.filter(d => d <= today()).flatMap(d => sessOn(addDays(d, -7)));
-  const sum = l.reduce((a, x) => a + x.min, 0), ps = pv.reduce((a, x) => a + x.min, 0), df = sum - ps;
-  return `<div class="wkmap">${ks.map(d => `<div class="wkr ${d === today() ? 'td' : ''} ${d > today() ? 'fut' : ''}"><button data-act="f-pick" data-k="${d}" ${d > today() ? 'disabled' : ''}><b>${DAY3[parseKey(d).getDay()]}</b> ${parseKey(d).getDate()}</button>${track(d, lo, false)}<span>${minOn(d) ? dur(minOn(d)) : ''}</span></div>`).join('')}<div class="wkr hrs"><span></span>${hourRow(lo)}<span></span></div></div>
-    <div class="fsplit wk2"><div><div class="sub-h">Where the week went</div>${typeBars(l)}</div>
-    <div class="kpis k3"><div class="kpi"><span>This week</span><b>${dur(sum)}</b><small>${ps ? `${df >= 0 ? '+' : '−'}${dur(Math.abs(df))} vs last week${ks[6] > today() ? ' by now' : ""}` : ''}</small></div><div class="kpi"><span>Per day</span><b>${dur(sum / Math.max(1, ks.filter(d => d <= today()).length))}</b><small>average</small></div><div class="kpi"><span>Longest block</span><b>${l.length ? dur(Math.max(...l.map(x => x.min))) : '—'}</b></div></div></div>`;
+  const ws = weekStart(k), ks = [...Array(7)].map((_, i) => addDays(ws, i)), lo = HOURS0(ks), l = ks.flatMap(sessOn), past = ks.filter(d => d <= today()), pv = past.flatMap(d => sessOn(addDays(d, -7)));
+  const tot = a => a.reduce((s, x) => s + x.min, 0), sum = tot(l), ps = tot(pv), df = sum - ps, d30 = [...Array(30)].map((_, i) => addDays(today(), i - 29)), v30 = d30.map(minOn), g = SET().focusGoal, lab = {};
+  l.forEach(x => { if (x.label) lab[x.label] = (lab[x.label] || 0) + x.min; }); const top = Object.entries(lab).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const kp = (n, v, s) => `<div class="kpi"><span>${n}</span><b>${v}</b><small>${s}</small></div>`;
+  return `<section class="card fx-w">${focusHead(k, 'week')}
+    <div class="kpis k4">${kp('This week', dur(sum), ps ? `${df >= 0 ? '+' : '−'}${dur(Math.abs(df))} vs last week` : '&nbsp;')}${kp('Average day', dur(sum / Math.max(1, past.length)), g ? `goal ${dur(g)}` : '&nbsp;')}${kp('Longest block', l.length ? dur(Math.max(...l.map(x => x.min))) : '—', '&nbsp;')}${kp('Streak', plural(streakFocus(), 'day'), 'with any work')}</div>
+    <div class="wkmap">${ks.map(d => `<div class="wkr ${d === today() ? 'td' : ''} ${d > today() ? 'fut' : ''}"><button data-act="f-pick" data-k="${d}" ${d > today() ? 'disabled' : ''}><b>${DAY3[parseKey(d).getDay()]}</b> ${parseKey(d).getDate()}</button>${track(d, lo, false)}<span>${minOn(d) ? dur(minOn(d)) : ''}</span></div>`).join('')}<div class="wkr hrs"><span></span>${hourRow(lo)}<span></span></div></div>
+    <div class="three fx-3"><div><div class="sub-h">Where the week went</div>${typeBars(l)}</div><div><div class="sub-h">Most time on</div>${top.map(([n, m]) => `<div class="hbar ty-b" style="--c:#c9ccd6"><span>${esc(n)}</span><i><i style="width:${m / top[0][1] * 100}%"></i></i><b>${dur(m)}</b></div>`).join('') || empty('Write what you work on to see this.')}</div>
+      <div><div class="sub-h">Last 30 days</div>${bars(v30, { h: 110, cls: 'b30', hi: 29, goal: g, goalLabel: g ? 'goal' : '', tips: d30.map((d, i) => `${fmtDate(d)}: ${dur(v30[i])}`), min: 60, labels: d30.map((d, i) => i % 10 === 9 ? String(parseKey(d).getDate()) : '') })}</div></div></section>`;
 }
-function focusStats() {
-  const k = today(), mk = monthKey(k), ss = all('sess'), month = ss.filter(x => monthKey(keyOf(x.start)) === mk);
-  const perDay = {}; ss.forEach(x => { const d = keyOf(x.start); perDay[d] = (perDay[d] || 0) + x.min; });
-  const best = Object.entries(perDay).sort((a, b) => b[1] - a[1])[0], d30 = [...Array(30)].map((_, i) => addDays(k, i - 29)), v30 = d30.map(d => perDay[d] || 0);
-  const hours = Array(24).fill(0);
-  ss.filter(x => x.start > Date.now() - 30 * 864e5).forEach(x => segsOf(x).forEach(([a, b]) => { let m = minOf(a), left = Math.round((b - a) / 60000); while (left > 0) { const h = Math.floor(m / 60) % 24, n = Math.min(left, 60 - m % 60); hours[h] += n; left -= n; m += n; } }));
-  const lab = {}; month.forEach(x => { if (x.label) lab[x.label] = (lab[x.label] || 0) + x.min; });
-  const top = Object.entries(lab).sort((a, b) => b[1] - a[1]).slice(0, 5), g = SET().focusGoal;
-  return `<div class="kpis"><div class="kpi"><span>This month</span><b>${dur(month.reduce((a, x) => a + x.min, 0))}</b></div><div class="kpi"><span>Average day</span><b>${dur(v30.reduce((a, b) => a + b, 0) / 30)}</b></div><div class="kpi"><span>Streak</span><b>${plural(streakFocus(), 'day')}</b></div><div class="kpi"><span>Goal reached</span><b>${g ? v30.filter(v => v >= g).length + ' of 30' : '—'}</b></div><div class="kpi"><span>Best day</span><b>${best ? dur(best[1]) : '—'}</b><small>${best ? fmtDate(best[0], { day: false }) : ''}</small></div></div>
-    <div class="sub-h">Last 30 days</div>${bars(v30, { h: 110, cls: 'b30', hi: 29, goal: g, goalLabel: g ? 'goal' : '', tips: d30.map((d, i) => `${fmtDate(d)}: ${dur(v30[i])}`), min: 60, labels: d30.map((d, i) => i % 5 === 4 ? String(parseKey(d).getDate()) : '') })}
-    <div class="three"><div><div class="sub-h">Types <small>this month</small></div>${typeBars(month)}</div>
-      <div><div class="sub-h">Most time on <small>this month</small></div>${top.map(([l, m]) => `<div class="hbar"><span>${esc(l)}</span><i><i style="width:${m / top[0][1] * 100}%"></i></i><b>${dur(m)}</b></div>`).join('') || empty('Write what you work on to see this.')}</div>
-      <div><div class="sub-h">Time of day <small>30 days</small></div>${bars(hours, { h: 90, tips: hours.map((v, h) => `${pad(h)}:00 · ${dur(v)}`), min: 10, labels: hours.map((v, h) => h % 6 === 0 ? pad(h) : '') })}</div></div>`;
-}
-VIEWS.focus = {
-  html() {
-    const b = timerBlock('lg'), v = L.fView || 'day', k = fDay(), ws = weekStart(k), n = nowMin();
-    const ttl = v === 'week' ? `${fmtDate(ws, { day: false })} – ${fmtDate(addDays(ws, 6), { day: false })}` : relDay(k);
-    return `<div class="focus-page">
-      <section class="card f-timer tm-box">
-        <div class="ch"><h2>Now</h2>${b.mode}</div>
-        <div class="tys">${typeChips('tm-type', T.cat || (ftypes()[0] || {}).id)}</div>
-        <div class="f-big">${b.ring}</div>
-        ${b.label}${b.lens}
-        <div class="fbtns center">${b.btns}${active() ? '' : `<button class="btn ghost" data-act="tm-break">${SET().breakMin} min break</button>`}</div>
-        <p class="hint">${T.run && !T.brk ? 'Doing something else now? Click its type. This block is saved and the next one starts.' : 'Pick the type of work and press Start (or Space). Start and end times are kept for you.'}</p>
-      </section>
-      <section class="card f-main">
-        <div class="ch"><div class="segs">${[['day', 'Day'], ['week', 'Week'], ['stats', 'Stats']].map(([i, l]) => `<button class="seg ${v === i ? 'on' : ''}" data-act="f-view" data-v="${i}">${l}</button>`).join('')}</div>
-          ${v === 'stats' ? `<span class="meta">${plural(all('sess').length, 'block')} in total</span>` : `<div class="daynav"><button class="ic" data-act="f-day" data-v="-1" aria-label="Earlier">‹</button><b>${ttl}</b><button class="ic" data-act="f-day" data-v="1" ${(v === 'week' ? addDays(ws, 6) >= today() : k >= today()) ? 'disabled' : ''} aria-label="Later">›</button>${k !== today() ? '<button class="ic" data-act="f-day" data-v="0">Today</button>' : ''}${v === 'week' ? '<button class="ic" data-act="f-copy" data-v="copy" title="Copy this week as text">Copy</button>' : ''}</div>`}</div>
-        <div class="fbody f-${v}">${v === 'day' ? focusDay(k) : v === 'week' ? focusWeek(k) : focusStats()}</div>
-        ${v === 'stats' ? '' : `<form class="adder add-sess" data-form="sess-add">${typeSelect('id="sType" aria-label="Type"', T.cat || (ftypes()[0] || {}).id)}<input id="sLabel" placeholder="Forgot to track something? Add it here" autocomplete="off"><input id="sDate" type="date" value="${v === 'day' ? k : today()}" max="${today()}" aria-label="Day"><input id="sFrom" type="time" value="${fromMin(Math.max(0, Math.floor(n / 5) * 5 - 60))}" aria-label="From"><input id="sTo" type="time" value="${fromMin(Math.floor(n / 5) * 5)}" aria-label="To"><button class="plus" aria-label="Add block">+</button></form>`}
-      </section>
-    </div>`;
-  }
-};
+VIEWS.focus = { html() { const k = fDay(), wk = L.fView === 'week'; return `<div class="fx ${wk ? 'wk' : ''}">${focusLauncher()}${wk ? focusWeek(k) : focusMid(k) + focusLog(k)}</div>`; } };

@@ -87,7 +87,7 @@ function gc(s) { const lim = Date.now() - 120 * 864e5; for (const k in s.recs) {
 const DEF_SET = {
   name: '', waterGoal: 2000, sleepGoal: 8, stepsGoal: 8000, currency: 'PLN', opening: 0,
   tabs: [['today', 1], ['tasks', 1], ['focus', 1], ['money', 1], ['journal', 1], ['vault', 1], ['goals', 0], ['body', 0]], start: 'last', demoBtn: 1,
-  theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', motion: 'full', intro: 1,
+  theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', bgp: 100, motion: 'full', intro: 1,
   home: ['tasks', 'dl', 'focus'], tiles: ['tasks', 'focus', 'next', 'due'],
   ftypes: [{ id: 'study', n: 'Study' }, { id: 'code', n: 'Coding' }, { id: 'build', n: 'Project' }, { id: 'read', n: 'Reading' }, { id: 'admin', n: 'Admin' }, { id: 'other', n: 'Other' }],
   ftint: 'quiet', focusGoal: 120, lens: [25, 50, 90], breakMin: 5, autoBreak: 0, sound: 1,
@@ -95,7 +95,7 @@ const DEF_SET = {
   jtags: ['study', 'work', 'sport', 'friends', 'family', 'rest', 'creative', 'outside', 'sick', 'travel', 'love', 'stress'],
 };
 // the demo keeps your tabs and look, everything else in it is made up
-const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts'];
+const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts'];
 if (DEMO) try { const r = JSON.parse(localStorage.getItem(KEY)).recs.settings || {}, f = {}; LOOK.forEach(k => { if (r[k] != null) f[k] = r[k]; }); S.recs.settings = { ...f, id: 'settings', type: 'set', u: 1 }; } catch (e) {}
 const SET = () => ({ ...DEF_SET, ...(R('settings') || {}) });
 function setSet(f) { put({ ...SET(), ...f, id: 'settings', type: 'set' }); }
@@ -118,12 +118,12 @@ let pending = false, ptr = false;
 const ACCS = { white: '#ffffff', ice: '#cfdcff', sand: '#eadcc4', sage: '#cfe0d2', rose: '#ecd3d8', lilac: '#dcd3f0' };
 let Z = 1, lookSig = '';
 function applyLook() {
-  const s = SET(), h = document.documentElement, sg = [s.theme, s.acc, s.cards, s.rad, s.font, s.size, s.bg, s.motion].join();
+  const s = SET(), h = document.documentElement, sg = [s.theme, s.acc, s.cards, s.rad, s.font, s.size, s.bg, s.bgp, s.motion].join();
   if (sg === lookSig) return; lookSig = sg;
   h.dataset.theme = s.theme; h.dataset.cards = s.cards; h.dataset.rad = s.rad; h.dataset.font = s.font; h.dataset.motion = s.motion; h.dataset.bg = s.bg;
   h.style.setProperty('--acc', ACCS[s.acc] || '#fff');
 
-  if (typeof BG !== 'undefined') BG.set(s.bg, s.motion === 'full' && !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (typeof BG !== 'undefined') BG.set(s.bg, s.motion === 'full' && !matchMedia('(prefers-reduced-motion: reduce)').matches, s.theme, (+s.bgp || 100) / 100);
 }
 
 /* ---------- rendering ---------- */
@@ -149,7 +149,7 @@ const mSame = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || a.clas
 function morph(o, n) {
   if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
   const tag = o.tagName;
-  if (tag === 'CANVAS') return;
+  if (tag === 'CANVAS' || (n.dataset.h && o.dataset.h === n.dataset.h)) return; // data-h: same stamp, same content
   const ov = o.getAttribute('value'), oc = o.hasAttribute('checked');
   for (const a of [...o.attributes]) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name);
   for (const a of n.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
@@ -161,6 +161,7 @@ function morph(o, n) {
     else if (nv != null && o.value !== nv && (o.dataset.in || o.dataset.ch || o.value === ov)) o.value = nv;
     return;
   }
+  if (n.dataset.h && n.dataset.h !== o.dataset.h) o.dataset.h = n.dataset.h;
   morphKids(o, n);
   if (tag === 'SELECT') { const s = [...n.options].find(x => x.hasAttribute('selected')); if (s && o.value !== s.value) o.value = s.value; }
 }
@@ -190,16 +191,17 @@ function patch(root, html) { const t = document.createElement('template'); t.inn
 function render(anim) {
   flushLater();
   applyLook();
-  paintHeader();
   hideTip();
   const v = $('#view');
-  const keep = captureUI(v);
+  const keep = anim ? null : captureUI(v);
   const was = anim || SET().motion !== 'full' ? [] : $$('.task,.dl,.blk,.tabrow', v).slice(0, 90).map(e => [e, e.getBoundingClientRect()]);
   if (anim) v.innerHTML = VIEWS[route].html(); else patch(v, VIEWS[route].html());
   v.className = 'view v-' + route + (anim ? ' enter' : '');
-  if (anim) { v.scrollTop = 0; } else restoreUI(v, keep);
+  // all writing first, then one single measuring pass: the browser lays the page out once
+  paintHeader(true);
   if (typeof paintTimer === 'function') paintTimer();
-  fitPage();
+  fitPage(); slideTab();
+  if (!anim) restoreUI(v, keep);
   if (VIEWS[route].mount) VIEWS[route].mount(v, anim);
   // rows glide to their new place instead of jumping
   was.filter(w => w[0].isConnected).map(([e, r]) => { const n = e.getBoundingClientRect(); return [e, r.left - n.left, r.top - n.top]; })
@@ -209,13 +211,16 @@ function render(anim) {
 }
 // render later if the person is typing (sync, clock ticks)
 // pages are sized to exactly fill the window below the tab bar (no page scroll)
+let pageHNow = '';
 function fitPage() {
   // the chosen size, made a little smaller when the window could not hold a whole page
-  Z = (+SET().size || 100) / 100; if (innerWidth > 1100) Z = Math.max(.75, Math.min(Z, innerWidth / 1280, innerHeight / 812)); $('.wrap').style.zoom = Z;
+  Z = (+SET().size || 100) / 100; if (innerWidth > 1100) Z = Math.max(.75, Math.min(Z, innerWidth / 1280, innerHeight / 812));
+  const wr = $('.wrap'), de = document.documentElement; if (wr.dataset.z !== String(Z)) { wr.dataset.z = Z; wr.style.zoom = Z; }
   const v = $('#view'); if (!v) return;
-  const top = v.getBoundingClientRect().top + window.scrollY, h = innerHeight / Z, w = innerWidth / Z, c = document.documentElement.classList;
+  const h = innerHeight / Z, w = innerWidth / Z, c = de.classList;
   c.toggle('mid', h <= 1010 && w >= 1101); c.toggle('short', h <= 900 && w >= 1101); c.toggle('shortw', h <= 900 && w >= 1280);
-  document.documentElement.style.setProperty('--pageH', Math.max(520, Math.floor((innerHeight - top) / Z - 22)) + 'px');
+  const top = v.getBoundingClientRect().top + (innerWidth > 1100 ? 0 : window.scrollY), ph = Math.max(520, Math.floor((innerHeight - top) / Z - 22)) + 'px';
+  if (ph !== pageHNow) { pageHNow = ph; de.style.setProperty('--pageH', ph); }
 }
 window.addEventListener('resize', () => { fitPage(); slideTab(); });
 // the white pill glides to the open tab
@@ -232,17 +237,18 @@ function go(id) {
   if (!VIEWS[id] || (id !== 'settings' && !isVis(id))) id = 'today';
   const changed = id !== route; route = id; if (id !== 'settings') L.tab = id; saveL();
   if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
-  render(changed || true);
-  window.scrollTo({ top: 0 });
+  render(true);
+  if (changed && typeof BG !== 'undefined') BG.warp(.09, 600);
+  if (innerWidth <= 1100) window.scrollTo({ top: 0 });
 }
 
 /* ---------- header ---------- */
-function paintHeader() {
+function paintHeader(noSlide) {
   const n = new Date(), h = n.getHours(), st = SET();
   $('#date').textContent = `${DAYS[n.getDay()]}, ${MON[n.getMonth()]} ${n.getDate()}, ${n.getFullYear()}`;
   $('#greet').textContent = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night';
   const nm = $('#name'); if (document.activeElement !== nm) nm.textContent = st.name || 'Wanderer';
-  patch($('#tabs'), visTabs().map(([id, l], i) => `<button class="${id === route ? 'on' : ''}" data-act="go" data-v="${id}" title="${l} (${i + 1})">${l}${id === 'focus' && L.timer && L.timer.run ? '<i class="rec"></i>' : ''}</button>`).join('')); slideTab();
+  patch($('#tabs'), visTabs().map(([id, l], i) => `<button class="${id === route ? 'on' : ''}" data-act="go" data-v="${id}" title="${l} (${i + 1})">${l}${id === 'focus' && L.timer && L.timer.run ? '<i class="rec"></i>' : ''}</button>`).join('')); if (!noSlide) slideTab();
   $('.gear').classList.toggle('on', route === 'settings'); $('#demoBtn').hidden = !DEMO && !st.demoBtn;
   const t = typeof summaryTiles === 'function' ? summaryTiles() : [];
   patch($('#summary'), t.map(i => `<button class="sum ${i.hot ? 'hot' : ''}" data-act="go" data-v="${i.go}"><span>${esc(i.l)}</span><b>${esc(i.b)}</b></button>`).join(''));
@@ -351,7 +357,7 @@ document.addEventListener('pointerover', e => {
   const el = e.target.closest && e.target.closest('[data-tip]'), t = $('#tip');
   if (!el || !el.dataset.tip) { hideTip(); return; }
   const r = (el.querySelector('i') || el).getBoundingClientRect();
-  t.textContent = el.dataset.tip; t.classList.add('on');
+  t.textContent = el.dataset.tip === 'day' ? dayTip(el.dataset.k) : el.dataset.tip; t.classList.add('on');
   const w = t.offsetWidth / 2 + 8;
   t.style.left = clamp(r.left + r.width / 2, w, innerWidth - w) + 'px'; t.style.top = Math.max(38, r.top - 8) + 'px';
 });

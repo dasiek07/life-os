@@ -49,6 +49,11 @@ ACT['j-tag'] = el => {
 };
 ACT['j-day'] = el => { const v = +el.dataset.v, c = L.jDay && L.jDay <= today() ? L.jDay : today(); L.jDay = v === 0 ? today() : addDays(c, v) > today() ? today() : addDays(c, v); saveL(); };
 ACT['j-year'] = el => { L.jYear = (L.jYear || new Date().getFullYear()) + (+el.dataset.v); saveL(); };
+let jMore = 40;
+ACT['j-more'] = () => { jMore += 80; };
+let yCache = { sig: '', grid: '' };
+ACT['open-cell'] = (el, e) => { const c = e.target.closest('[data-k]'); return c && c.dataset.k <= today() ? ACT['open-day'](c) : false; };
+const dayTip = k => { const x = R('day:' + k); return `${fmtDate(k)}${x && x.mood != null ? ' · ' + MOODS[x.mood] : ''}${x && x.line ? ' — ' + x.line.slice(0, 80) : ''}`; };
 ACT['open-day'] = el => { L.vDay = el.dataset.k; L.vMode = 'day'; saveL(); go('vault'); return false; };
 
 VIEWS.journal = {
@@ -57,6 +62,8 @@ VIEWS.journal = {
     const days = all('day');
     const byDate = {}; days.forEach(x => { byDate[x.date] = x; });
     // year in pixels
+    const sig = yr + today() + days.length + days.reduce((a, x) => Math.max(a, x.u || 0), 0);
+    if (yCache.sig !== sig) {
     let grid = '<div class="yp-h"><span></span>' + MON3.map(m => `<span>${m[0]}</span>`).join('') + '</div>';
     for (let dd = 1; dd <= 31; dd++) {
       grid += `<div class="yp-r"><span>${dd % 5 === 0 || dd === 1 ? dd : ''}</span>`;
@@ -64,10 +71,11 @@ VIEWS.journal = {
         if (dd > daysInMonth(yr, mo)) { grid += '<i class="no"></i>'; continue; }
         const key = `${yr}-${pad(mo + 1)}-${pad(dd)}`, x = byDate[key];
         const cls = key > today() ? 'fut' : x && x.mood != null ? 'm' + x.mood : x && x.line ? 'ln' : '';
-        grid += `<i class="${cls} ${key === today() ? 'td' : ''}" data-act="open-day" data-k="${key}" data-tip="${fmtDate(key)}${x && x.mood != null ? ' · ' + MOODS[x.mood] : ''}${x && x.line ? ' — ' + esc(x.line.slice(0, 80)) : ''}"></i>`;
+        grid += `<i class="${cls}${key === today() ? ' td' : ''}" data-k="${key}" data-tip="day"></i>`;
       }
       grid += '</div>';
     }
+    yCache = { sig, grid }; }
     // 30-day mood
     const d30 = [...Array(30)].map((_, i) => addDays(today(), i - 29));
     const moods = d30.map(x => byDate[x] && byDate[x].mood != null ? byDate[x].mood : null);
@@ -108,14 +116,15 @@ VIEWS.journal = {
     <div class="jcol">
       <section class="card j-year">
         <div class="ch"><h2>Year in moods</h2><div class="daynav"><button class="ic" data-act="j-year" data-v="-1" aria-label="Previous year">‹</button><b>${yr}</b><button class="ic" data-act="j-year" data-v="1" ${yr >= new Date().getFullYear() ? 'disabled' : ''} aria-label="Next year">›</button></div></div>
-        <div class="ypix">${grid}</div>
+        <div class="ypix" data-act="open-cell" data-h="${esc(yCache.sig)}">${yCache.grid}</div>
         <div class="ylegend">${MOODS.map((m, i) => `<span><i class="m${i}"></i>${m}</span>`).join('')}<span><i class="ln"></i>line only</span></div>
       </section>
       <section class="card j-lines">
         <div class="ch"><h2>Your lines</h2><input class="search" id="jSearch" data-in="j-search" value="${esc(L.jq || '')}" placeholder="Search ${plural(lines.length, 'entry', 'entries')}…" autocomplete="off"></div>
         <div class="list" data-scroll="jlines">
           ${otd.length && !jq ? `<div class="gl">On this day</div>${otd.slice(0, 3).map(entry).join('')}<div class="gl">All entries</div>` : ''}
-          ${lines.filter(x => !jq || x.line.toLowerCase().includes(jq) || (x.tags || []).some(t => t.includes(jq))).slice(0, 150).map(entry).join('') || empty(jq ? 'Nothing found.' : 'Your one-liners collect here, day after day.')}
+          ${lines.filter(x => !jq || x.line.toLowerCase().includes(jq) || (x.tags || []).some(t => t.includes(jq))).slice(0, L.jq ? 150 : jMore).map(entry).join('') || empty(jq ? 'Nothing found.' : 'Your one-liners collect here, day after day.')}
+          ${!jq && lines.length > jMore ? `<button class="more" data-act="j-more">Show more (${lines.length - jMore})</button>` : ''}
         </div>
       </section>
     </div>

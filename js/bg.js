@@ -1,55 +1,102 @@
 'use strict';
 /* ==========================================================================
-   BACKGROUND — a quiet star field in a few styles. One canvas, ~30 frames a
-   second, paused when the window is hidden. The mist behind it is pure CSS.
+   BACKGROUND — one WebGL canvas: slow mist (drawn tiny, stretched soft) and a
+   star field you travel through. Everything runs on the graphics chip, at a
+   capped frame rate, and stops when the window is hidden.
    ========================================================================== */
 const BG = (() => {
-  const c = $('#stars'), x = c.getContext('2d');
-  let W = 0, H = 0, dpr = 1, P = [], mode = 'drift', live = true, last = 0, shoot = null, nextShoot = performance.now() + 9000, raf = 0, px = 0, py = 0, tx = 0, ty = 0;
-  const spread = () => {
-    const n = Math.round(innerWidth * innerHeight / (mode === 'web' ? 15000 : 6000)), R = Math.hypot(W, H) / 2;
-    P = [...Array(n)].map(() => {
-      const deep = Math.random(), big = deep > .93;
-      return { r: Math.sqrt(Math.random()) * R * 1.05, a: Math.random() * 6.283, z: .15 + Math.random() * .85, d: deep, s: (big ? 1.1 + Math.random() * .8 : .45 + deep * .6) * dpr, ph: Math.random() * 6.3, sp: .4 + Math.random() * 1.3, x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .12 * dpr, vy: (Math.random() - .5) * .12 * dpr };
-    });
-  };
-  const dot = (X, Y, s, al) => { x.globalAlpha = al; if (s < 1.3 * dpr) x.fillRect(X - s, Y - s, s * 2, s * 2); else { x.beginPath(); x.arc(X, Y, s, 0, 6.283); x.fill(); } };
-  function draw(t, dt) {
-    x.clearRect(0, 0, W, H); if (mode === 'none') return;
-    x.fillStyle = '#e9edff'; px += (tx - px) * .05; py += (ty - py) * .05;
-    const cx = W / 2, cy = H / 2;
-    if (mode === 'web') {
-      for (const p of P) { p.x = (p.x + p.vx * dt + W) % W; p.y = (p.y + p.vy * dt + H) % H; }
-      const D = 130 * dpr; x.strokeStyle = '#cdd8ff'; x.lineWidth = .6 * dpr;
-      for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const a = P[i], b = P[j], dx = a.x - b.x, dy = a.y - b.y, q = dx * dx + dy * dy; if (q < D * D) { x.globalAlpha = (1 - Math.sqrt(q) / D) * .16; x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); } }
-      for (const p of P) dot(p.x, p.y, p.s, .35 + p.d * .45);
-    } else if (mode === 'warp') {
-      const R = Math.hypot(W, H) / 2;
-      for (const p of P) { p.z -= .00045 * dt; if (p.z < .06) { p.z = 1; p.a = Math.random() * 6.283; p.r = Math.sqrt(Math.random()) * R; } const k = .28 / p.z, X = cx + Math.cos(p.a) * p.r * k + px * k, Y = cy + Math.sin(p.a) * p.r * k + py * k; if (X < 0 || Y < 0 || X > W || Y > H) continue; dot(X, Y, p.s * Math.min(2, .6 + k * .35), clamp((1 - p.z) * 1.4, 0, .8)); }
-    } else {
-      for (const p of P) {
-        if (mode === 'drift') p.a += (.000018 + p.d * .00003) * dt;
-        const tw = .45 + .55 * (.5 + .5 * Math.sin(p.ph + t * .001 * p.sp)), m = p.d * .9;
-        dot(cx + Math.cos(p.a) * p.r + px * m, cy + Math.sin(p.a) * p.r + py * m, p.s, tw * (.3 + p.d * .55));
-      }
+  const c = $('#stars'), gl = c.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
+  if (!gl) { document.documentElement.classList.add('nogl'); c.remove(); return { set() {}, warp() {} }; }
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o)); return o; };
+  const prog = (v, f, at) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); at.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u }; };
+  const QUAD = 'attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}';
+  const MIST = prog(QUAD, `precision highp float;varying vec2 v;uniform float t,asp,aur;uniform vec3 c1,c2;uniform vec2 m;
+    float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+    float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n(p);p=p*2.03+17.1;a*=.5;}return s;}
+    void main(){vec2 p=(v-.5)*vec2(asp,1.);vec3 col;
+      if(aur>.5){float s=0.;for(int i=0;i<3;i++){float k=float(i);float y=.02+.16*k-.12+(fb(vec2(p.x*1.4+k*7.+t*.05,t*.07+k*3.))-.5)*.85;float d=p.y-y;s+=(d>0.?exp(-d*4.2):exp(d*26.))*(.35+.65*n(vec2(p.x*5.+k*9.+t*.22,t*.1)))*(.5-.1*k);}
+        col=mix(c1,c2,clamp(p.y+.5+.3*sin(t*.08),0.,1.))*s*.62;}
+      else{vec2 q=vec2(fb(p*1.5+vec2(0.,t*.045)),fb(p*1.5+vec2(5.2-t*.04,1.3)));
+        float f=fb(p*1.9+q*2.1+vec2(t*.035,-t*.025));float d=smoothstep(.36,.86,f);
+        col=mix(c1,c2,smoothstep(.3,.7,q.x))*d*(.55+.75*q.y);
+        col+=c1*.10*exp(-dot(p,p)*3.);}
+      vec2 g=p-m;col+=c1*.11*exp(-dot(g,g)*9.);
+      gl_FragColor=vec4(sqrt(col),1.);}`, ['a']);
+  const SHOW = prog(QUAD, `precision highp float;varying vec2 v;uniform sampler2D x;uniform float g;uniform vec3 b;uniform vec2 r;
+    void main(){vec3 s=texture2D(x,v).rgb;float d=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5;gl_FragColor=vec4(b+s*s*g+d/200.,1.);}`, ['a']);
+  const STAR = prog(`attribute vec4 a;attribute float e;uniform float tr,ro,sk,asp,px,t,g;uniform vec2 par;varying float l;
+    void main(){float z=fract(a.z-tr),zz=z+e*sk,k=1./(zz*2.1+.22);float s=sin(ro),o=cos(ro);vec2 p=mat2(o,s,-s,o)*a.xy*k+par*(1.2-zz);
+      gl_Position=vec4(p.x/asp,p.y,0.,1.);float tw=.62+.38*sin(t*(.6+a.w*2.4)+a.w*40.);
+      l=smoothstep(0.,.12,z)*smoothstep(1.,.75,z)*(.25+.75*a.w)*tw*g*(1.-e);gl_PointSize=(1.1+a.w*a.w*2.2)*(1.75-z)*px;}`,
+    `precision mediump float;varying float l;uniform float pt;void main(){float d=pt>.5?length(gl_PointCoord-.5)*2.:0.;gl_FragColor=vec4(vec3(.92,.95,1.)*l*(1.-d*d)*step(d,1.),1.);}`, ['a', 'e']);
+  const LINE = prog('attribute vec3 a;varying float l;void main(){l=a.z;gl_Position=vec4(a.xy,0.,1.);gl_PointSize=2.4;}', 'precision mediump float;varying float l;void main(){gl_FragColor=vec4(vec3(.85,.9,1.)*l,1.);}', ['a']);
+  const buf = d => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); if (d) gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d), gl.STATIC_DRAW); return b; };
+  const quad = buf([-1, -1, 3, -1, -1, 3]), N = 1100, sd = [];
+  for (let i = 0; i < N; i++) { const x = (Math.random() - .5) * 9.5, y = (Math.random() - .5) * 5.4, z = Math.random(), s = Math.pow(Math.random(), 2.2); sd.push(x, y, z, s, 0, x, y, z, s, 1); }
+  const stars = buf(sd), dyn = buf(), tex = gl.createTexture(), fbo = gl.createFramebuffer();
+  const COL = { black: [[.20, .235, .36], [.34, .30, .43]], graphite: [[.25, .26, .29], [.34, .34, .37]], midnight: [[.10, .20, .46], [.27, .24, .56]], warm: [[.36, .25, .17], [.40, .28, .25]] };
+  const BASE = { black: [.012, .012, .019], graphite: [.05, .05, .057], midnight: [.012, .02, .045], warm: [.035, .028, .02] };
+  const SPEED = { drift: .010, aurora: .006, warp: .06, web: 0 };
+  let W = 0, H = 0, mw = 0, mh = 0, mode = 'drift', theme = 'black', gain = 1, live = true, raf = 0, last = 0, T0 = 0, tr = 0, ro = 0, odd = 0;
+  let px = 0, py = 0, tx = 0, ty = 0, wEnd = 0, wDur = 1, wAmp = 0, shoot = null, nextShoot = performance.now() + 5000, avg = 16, net = [];
+  const attr = (b, l) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); let o = 0; const st = l.reduce((a, n) => a + n, 0) * 4; l.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, st, o); o += n * 4; }); if (l.length < 2) gl.disableVertexAttribArray(1); };
+  function lines(l, type) { attr(dyn, [3]); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(l), gl.DYNAMIC_DRAW); gl.useProgram(LINE.p); gl.drawArrays(type, 0, l.length / 3); }
+  function draw(now, dt) {
+    if (!W) return;
+    const asp = W / H, t = T0 / 1000 + 40, k = COL[theme] || COL.black, w = now < wEnd ? Math.pow((wEnd - now) / wDur, 1.7) * wAmp : 0, plain = mode === 'none';
+    px += (tx - px) * Math.min(1, dt * .004); py += (ty - py) * Math.min(1, dt * .004);
+    gl.disable(gl.BLEND);
+    odd ^= 1; if (!plain && (odd || !live)) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, mw, mh); gl.useProgram(MIST.p); attr(quad, [2]); const u = MIST.u;
+      gl.uniform1f(u.t, t * 1.6); gl.uniform1f(u.asp, asp); gl.uniform1f(u.aur, mode === 'aurora' ? 1 : 0); gl.uniform3fv(u.c1, k[0]); gl.uniform3fv(u.c2, k[1]); gl.uniform2f(u.m, px * asp / 2, py / 2);
+      gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
-    if (shoot) { const k = (t - shoot.t0) / 850; if (k > 1) shoot = null; else { const hx = shoot.x + shoot.dx * k, hy = shoot.y + shoot.dy * k, g = x.createLinearGradient(hx, hy, hx - shoot.dx * .3, hy - shoot.dy * .3); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.globalAlpha = Math.sin(Math.PI * k); x.strokeStyle = g; x.lineWidth = 1.2 * dpr; x.beginPath(); x.moveTo(hx, hy); x.lineTo(hx - shoot.dx * .3, hy - shoot.dy * .3); x.stroke(); } }
-    x.globalAlpha = 1;
+    gl.viewport(0, 0, W, H); gl.useProgram(SHOW.p); attr(quad, [2]);
+    gl.uniform1f(SHOW.u.g, plain ? 0 : gain * (1 - Math.min(.85, w))); gl.uniform3fv(SHOW.u.b, BASE[theme] || BASE.black); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (plain && !w) return;
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    if (mode !== 'web' || w) {
+      tr = (tr + dt / 1000 * ((SPEED[mode] || 0) + w * .85)) % 1; ro += dt / 1000 * (mode === 'warp' ? .012 : .007);
+      gl.useProgram(STAR.p); attr(stars, [4, 1]); const u = STAR.u, sk = w * .1 + (mode === 'warp' ? .006 : 0);
+      gl.uniform1f(u.tr, tr); gl.uniform1f(u.ro, ro); gl.uniform1f(u.asp, asp); gl.uniform1f(u.t, t); gl.uniform1f(u.px, H / 1080); gl.uniform1f(u.g, (.55 + .35 * gain) * (1 + w * .4)); gl.uniform2f(u.par, -px * .07, -py * .07); gl.uniform1f(u.sk, sk);
+      if (sk > .001) { gl.uniform1f(u.pt, 0); gl.drawArrays(gl.LINES, 0, N * 2); }
+      gl.uniform1f(u.sk, 0); gl.uniform1f(u.pt, 1); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 40, 0); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 40, 16); gl.drawArrays(gl.POINTS, 0, N);
+    }
+    if (mode === 'web') {
+      const l = [], pt = [], D = .3;
+      for (const p of net) { p[0] += p[2] * dt; p[1] += p[3] * dt; if (Math.abs(p[0]) > asp + .1) p[0] *= -.99; if (Math.abs(p[1]) > 1.1) p[1] *= -.99; pt.push(p[0] / asp, p[1], .6); }
+      for (let i = 0; i < net.length; i++) { const a = net[i], near = Math.hypot(a[0] - px * asp, a[1] - py); if (near < .5) l.push(a[0] / asp, a[1], .34 * (1 - near / .5), px, py, 0); for (let j = i + 1; j < net.length; j++) { const b = net[j], q = Math.hypot(a[0] - b[0], a[1] - b[1]); if (q < D) { const s = (1 - q / D) * .3; l.push(a[0] / asp, a[1], s, b[0] / asp, b[1], s); } } }
+      if (l.length) lines(l, gl.LINES); lines(pt, gl.POINTS);
+    }
+    if (live && !shoot && now > nextShoot) { const s = Math.random() < .5 ? 1 : -1; shoot = { t: now, x: -s * (.2 + Math.random() * .7), y: .95 - Math.random() * .5, dx: s * (.5 + Math.random() * .3), dy: -.32 - Math.random() * .2 }; nextShoot = now + 5000 + Math.random() * 9000; }
+    if (shoot) { const q = (now - shoot.t) / 800; if (q > 1) shoot = null; else { const x = shoot.x + shoot.dx * q, y = shoot.y + shoot.dy * q; lines([x, y, Math.sin(Math.PI * q), x - shoot.dx * .28, y - shoot.dy * .28, 0], gl.LINES); } }
   }
-  function loop(t) {
-    raf = requestAnimationFrame(loop);
-    if (document.hidden || t - last < 32) return;
-    const dt = Math.min(80, t - last); last = t;
-    if (!shoot && t > nextShoot) { const s = Math.random() < .5 ? 1 : -1; shoot = { t0: t, x: W * (.5 - s * (.1 + Math.random() * .35)), y: Math.random() * H * .4, dx: s * W * .25, dy: H * .13 }; nextShoot = t + 12000 + Math.random() * 18000; }
-    draw(t, dt / 16);
+  // the ring's satellites and pulse move together with the background, not on every
+  // screen refresh: otherwise the whole page is put together again 144 times a second
+  function orbits(now) {
+    for (const e of document.getElementsByClassName('osat')) e.style.transform = `rotate(${(now / 1000 * +e.dataset.v % 360).toFixed(2)}deg)`;
+    const q = now % 2600 / 2600; for (const e of document.getElementsByClassName('ohalo')) { e.style.transform = `scale(${(.5 + 1.6 * q * (2 - q)).toFixed(3)})`; e.style.opacity = (.8 * (1 - q)).toFixed(3); }
   }
-  function size() { dpr = Math.min(devicePixelRatio || 1, 1.5); W = c.width = innerWidth * dpr; H = c.height = innerHeight * dpr; spread(); draw(0, 0); }
-  function set(m, on) {
-    if (m === mode && on === live && W) return;
-    mode = m; live = on && m !== 'still' && m !== 'none'; cancelAnimationFrame(raf); size(); if (live) raf = requestAnimationFrame(loop);
-    live = on;
+  function loop(now) {
+    raf = requestAnimationFrame(loop); if (document.hidden) { last = now; return; }
+    const warping = now < wEnd, step = warping ? 14 : !document.hasFocus() ? 50 : avg > 26 ? 40 : 20; if (now - last < step - 2) return;
+    const dt = Math.min(80, now - last); last = now; avg += (Math.min(60, dt) - avg) * .02; T0 += dt; draw(now, dt); orbits(now);
   }
-  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(size, 120); });
-  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { tx = (.5 - e.clientX / innerWidth) * 22 * dpr; ty = (.5 - e.clientY / innerHeight) * 16 * dpr; } }, { passive: true });
-  return { set };
+  function size() {
+    W = c.width = Math.max(1, innerWidth); H = c.height = Math.max(1, innerHeight); mw = Math.max(8, Math.round(W / 8)); mh = Math.max(8, Math.round(H / 8));
+    gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, mw, mh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(a => gl.texParameteri(gl.TEXTURE_2D, a[0], a[1]));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const a = W / H; net = [...Array(Math.round(46 * a))].map(() => [(Math.random() * 2 - 1) * a, Math.random() * 2 - 1, (Math.random() - .5) * 9e-5, (Math.random() - .5) * 9e-5]);
+    odd = 0; draw(performance.now(), 0);
+  }
+  function run() { cancelAnimationFrame(raf); if (live || performance.now() < wEnd) raf = requestAnimationFrame(loop); else { odd = 0; draw(performance.now(), 0); } }
+  function set(m, on, th, g) { mode = m; theme = th || 'black'; gain = g || 1; live = on && m !== 'still' && m !== 'none'; if (!W) size(); odd = 0; run(); if (!live) draw(performance.now(), 0); }
+  // a burst of speed: the start animation, and a tiny push when you change tabs
+  function warp(amp, ms) { if (!live && amp < 1) return; const n = performance.now(); if (n < wEnd && wAmp > amp) return; wAmp = amp; wDur = ms; wEnd = n + ms; if (!live) { run(); setTimeout(run, ms + 30); } }
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(size, 100); });
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { tx = e.clientX / innerWidth * 2 - 1; ty = 1 - e.clientY / innerHeight * 2; } }, { passive: true });
+  c.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); }); c.addEventListener('webglcontextrestored', () => location.reload());
+  return { set, warp };
 })();

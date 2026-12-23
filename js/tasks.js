@@ -88,7 +88,7 @@ FORM['task-add'] = f => {
   if (!v) return false;
   const p = parseTask(v);
   if (!p.title) { toast('Give the task a name'); return false; }
-  if (!p.due && f.dataset.default === 'today') p.due = today();
+  if (!p.due && f.dataset.default) p.due = f.dataset.default === 'today' ? today() : f.dataset.default;
   if (!p.tag && f.dataset.tag) p.tag = f.dataset.tag;
   newTask(p);
   i.value = '';
@@ -133,7 +133,11 @@ ACT['task-toggle'] = el => {
   const row = !drawer && el.closest('.task');
   if (row) { row.classList.add('done', 'leaving'); setTimeout(softRender, 320); return false; }
 };
-ACT['task-open'] = el => openDrawer('task', el.dataset.id);
+ACT['task-open'] = el => {
+  // on the Tasks tab the details open beside the list, everywhere else in the side panel
+  if (route !== 'tasks' || innerWidth <= 1100) return openDrawer('task', el.dataset.id);
+  L.tsel = el.dataset.id; saveL();
+};
 ACT['task-due'] = el => {
   const t = R(el.dataset.id); if (!t) return false;
   const v = el.dataset.v, k = today();
@@ -150,7 +154,7 @@ ACT['focus-now'] = el => {
 ACT['task-pri'] = el => { upd(el.dataset.id, { pri: +el.dataset.v }); };
 ACT['task-del'] = el => {
   const r = remove(el.dataset.id); if (!r) return false;
-  closeDrawer();
+  if (drawer) closeDrawer(); else render(false);
   toast('Task deleted', () => { restore(r); render(false); });
   return false;
 };
@@ -236,73 +240,73 @@ function tasksCard() {
 }
 ACT['tl-done-toggle'] = () => { L.hDone = !L.hDone; saveL(); };
 
-/* ---------- Tasks tab: sections or board, grouped by date, priority or tag ---------- */
-const TLISTS = [['all', 'Everything'], ['today', 'Today'], ['upcoming', 'Next 7 days'], ['anytime', 'Someday'], ['done', 'Completed']];
-function tasksFor(list) {
-  const k = today(), open = openTasks();
-  if (list === 'today') return open.filter(t => t.due && t.due <= k);
-  if (list === 'upcoming') return open.filter(t => t.due && t.due <= addDays(k, 7));
-  if (list === 'anytime') return open.filter(t => !t.due);
-  if (list === 'done') return all('task').filter(t => t.done);
-  if (list.startsWith('tag:')) return open.filter(t => t.tag === list.slice(4));
-  return open;
+/* ---------- Tasks tab: a week of planets, the list for the one you pick, the details beside it ----------
+   L.tb = which planet: a date, or late | later | none | all | done */
+const bucketOf = t => { const k = today(); return !t.due ? 'none' : t.due < k ? 'late' : t.due > addDays(k, 6) ? 'later' : t.due; };
+const tbNow = () => { const b = L.tb, k = today(); return ['late', 'later', 'none', 'all', 'done'].includes(b) ? b : b && b >= k && b <= addDays(k, 6) ? b : k; };
+// how long the timed tasks and plan blocks of a day take together
+const plannedMin = k => blocksFor(k).reduce((a, b) => a + Math.max(0, b.b - b.a), 0);
+function planet(id, name, sub, l, o = {}) {
+  const n = l.length, hi = l.filter(t => t.pri === 1).length, dn = o.done || 0, p = n + dn ? dn / (n + dn) * 100 : 0;
+  return `<button class="plt ${tbNow() === id ? 'on' : ''} ${n ? '' : 'nil'} ${o.cls || ''}" data-act="tbk" data-v="${id}" ${o.to != null ? `data-drop="task-due" data-to="${o.to}"` : ''} data-tip="${esc(`${plural(n, 'task')}${hi ? ` · ${hi} high priority` : ''}${dn ? ` · ${dn} done` : ''}${o.plan ? ` · ${dur(o.plan)} planned` : ''}`)}">
+    <span class="orb" style="--s:${n ? Math.min(58, 30 + n * 4) : 14}px;--p:${p.toFixed(0)}%"><b>${n || ''}</b></span><strong>${name}</strong><small>${sub}</small></button>`;
 }
-const SORTS = { smart: ['Smart order', taskCmp], pri: ['Priority first', (a, b) => (a.pri || 9) - (b.pri || 9) || taskCmp(a, b)], name: ['A to Z', (a, b) => a.title.localeCompare(b.title)], fresh: ['Newest first', (a, b) => (b.created || 0) - (a.created || 0)] };
-// every group knows how to receive a dropped task
-function taskGroups(items, by, board) {
-  const k = today(), sun = addDays(weekStart(k), 6), G = [];
-  const g = (id, label, sub, drop, to, cls = '') => { const x = { id, label, sub, drop, to, cls, l: [] }; G.push(x); return x; };
-  if (by === 'pri') { const m = {}; [1, 2, 3, 0].forEach(p => { m[p] = g('p' + p, PRI[p] || 'No priority', '', 'task-pri', p); }); items.forEach(t => m[t.pri || 0].l.push(t)); }
-  else if (by === 'tag') { const m = {}; [...new Set(items.map(t => t.tag || ''))].sort((a, b) => !a - !b || a.localeCompare(b)).forEach(x => { m[x] = g('t' + x, x ? '#' + esc(x) : 'No tag', '', 'task-tag', esc(x)); }); items.forEach(t => m[t.tag || ''].l.push(t)); }
-  else {
-    const late = g('late', 'Overdue', '', '', '', 'late'), td = g('td', 'Today', fmtDate(k), 'task-due', k), tm = g('tm', 'Tomorrow', fmtDate(addDays(k, 1)), 'task-due', addDays(k, 1));
-    const two = addDays(k, 2), wk = two <= sun ? g('wk', 'This week', 'until Sunday', 'task-due', two) : null, nx = g('nx', 'Next week', `from ${fmtDate(addDays(sun, 1), { day: false })}`, 'task-due', addDays(sun, 1) > addDays(k, 1) ? addDays(sun, 1) : two);
-    const lt = g('lt', 'Later', '', 'task-due', addDays(sun, 8)), no = g('no', 'Someday', 'no date', 'task-due', '');
-    items.forEach(t => (!t.due ? no : t.due < k ? late : t.due === k ? td : t.due === addDays(k, 1) ? tm : wk && t.due <= sun ? wk : t.due <= addDays(sun, 7) ? nx : lt).l.push(t));
-  }
-  return G.filter(x => x.l.length || (board && x.id !== 'late' && x.id !== 't'));
+function ribbon() {
+  const k = today(), g = {}; openTasks().forEach(t => { const b = bucketOf(t); (g[b] = g[b] || []).push(t); });
+  let h = '';
+  if (g.late) h += planet('late', 'Overdue', 'needs a new day', g.late, { cls: 'late' });
+  for (let i = 0; i < 7; i++) { const d = addDays(k, i); h += planet(d, i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : DAY3[parseKey(d).getDay()], fmtDate(d, { day: false }), g[d] || [], { to: d, cls: i ? '' : 'td', done: i ? 0 : doneOn(k).length, plan: plannedMin(d) }); }
+  h += '<i class="psep"></i>' + planet('later', 'Later', 'after ' + fmtDate(addDays(k, 6), { day: false }), g.later || [], { to: addDays(k, 7) }) + planet('none', 'Someday', 'no date', g.none || [], { to: '' });
+  return `<section class="card tkr"><div class="orbline"></div>${h}</section>`;
+}
+function tkRow(t, sel) {
+  const subs = t.subs || [], sd = subs.filter(s => s.d).length, k = today(), spent = timeOnTask(t), b = tbNow();
+  const meta = [t.done ? `done ${hm(t.doneAt)}` : (b === 'all' || b === 'later' || b === 'late' || isLate(t)) && t.due ? (isLate(t) ? 'was due ' : '') + relDay(t.due) : '', t.rep ? '↻ ' + REPT[t.rep] : '', t.tag ? '#' + esc(t.tag) : '', spent ? dur(spent) + ' spent' : '', t.notes ? 'notes' : ''].filter(Boolean).join('<em>·</em>');
+  return `<div class="task tk p${t.pri || 0} ${t.done ? 'done' : ''} ${sel ? 'sel' : ''}" data-act="task-open" data-id="${t.id}" ${t.done ? '' : 'data-drag="task"'}>
+    <button class="chk" data-act="task-toggle" data-id="${t.id}" aria-label="${t.done ? 'Mark as not done' : 'Complete'}"></button>
+    <div class="tt"><span class="tn">${esc(t.title)}</span>${meta ? `<span class="tm">${meta}</span>` : ''}</div>
+    ${subs.length ? `<span class="stp" data-tip="${sd} of ${subs.length} steps"><i style="width:${sd / subs.length * 100}%"></i></span>` : ''}
+    ${t.s ? `<b class="tkt">${t.s}${t.e ? '–' + t.e : ''}</b>` : ''}
+    ${t.done ? '' : `<div class="tq"><button class="ic" data-act="focus-now" data-id="${t.id}" title="Start focusing on it">▶ Focus</button><button class="ic" data-act="task-due" data-id="${t.id}" data-v="${t.due === k ? 'tomorrow' : 'today'}">${t.due === k ? 'Tomorrow' : 'Today'}</button></div>`}
+  </div>`;
 }
 VIEWS.tasks = {
   html() {
-    const list = TLISTS.some(l => l[0] === L.tlist) || String(L.tlist).startsWith('tag:') ? L.tlist : 'all', q = (L.tq || '').toLowerCase(), done = list === 'done';
-    const by = done ? 'date' : L.tgroup || 'date', sort = SORTS[L.tsort] ? L.tsort : 'smart', board = L.tview === 'board' && !done, k = today();
-    const tags = {}; openTasks().forEach(t => { if (t.tag) tags[t.tag] = (tags[t.tag] || 0) + 1; });
-    const nav = (id, label, n, drop) => `<button class="nv ${list === id ? 'on' : ''}" data-act="tlist" data-v="${id}" ${drop || ''}><span>${label}</span>${n ? `<b>${n}</b>` : ''}</button>`;
-    let items = tasksFor(list);
-    if (q) items = items.filter(t => (t.title + ' ' + (t.notes || '') + ' ' + (t.tag || '') + ' ' + (t.subs || []).map(s => s.t).join(' ')).toLowerCase().includes(q));
+    const k = today(), b = tbNow(), q = (L.tq || '').trim().toLowerCase(), isDay = /^\d/.test(b), open = openTasks().sort(taskCmp);
+    const hit = t => (t.title + ' ' + (t.notes || '') + ' #' + (t.tag || '') + ' ' + (t.subs || []).map(s => s.t).join(' ')).toLowerCase().includes(q);
+    // searching looks everywhere, whatever planet is open
+    let pool = q ? all('task').filter(hit).sort((x, y) => !!x.done - !!y.done || taskCmp(x, y)).slice(0, 80) : b === 'done' ? all('task').filter(t => t.done).sort((x, y) => (y.doneAt || 0) - (x.doneAt || 0)).slice(0, 120) : b === 'all' ? open : open.filter(t => bucketOf(t) === b);
+    if (!q && b === k) pool = [...open.filter(isLate), ...pool];
+    const tags = {}; pool.forEach(t => { if (t.tag) tags[t.tag] = (tags[t.tag] || 0) + 1; });
+    const tf = tags[L.ttag] ? L.ttag : ''; if (tf) pool = pool.filter(t => t.tag === tf);
+    const done = !q && b === k ? doneOn(k).filter(t => !tf || t.tag === tf) : [];
+    const shown = [...pool, ...(L.tkDone ? done : [])], sel = shown.find(t => t.id === L.tsel) || shown[0] || null;
+    const rows = l => l.map(t => tkRow(t, sel && t.id === sel.id)).join(''), sec = (n, l, x = '') => l.length ? `<div class="grp"><div class="gl">${n}${x}</div>${rows(l)}</div>` : '';
     let body;
-    if (done) {
-      items.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
-      const byDay = {}; items.slice(0, 200).forEach(t => { const d = keyOf(t.doneAt || t.u); (byDay[d] = byDay[d] || []).push(t); });
-      body = Object.keys(byDay).map(d => group(`${relDay(d)} <b>${byDay[d].length}</b>`, byDay[d].map(t => taskRow(t)).join(''))).join('');
-    } else {
-      const G = taskGroups(items.sort(SORTS[sort][1]), by, board), shut = L.tshut || [];
-      const lateBtn = '<button class="link" data-act="late-today">Move all to today</button>';
-      if (board) body = G.map(g => `<section class="tcol ${g.cls}" ${g.drop ? `data-drop="${g.drop}" data-to="${g.to}"` : ''}><div class="gh"><b>${g.label}</b><small>${g.l.length || ''}</small>${g.id === 'late' ? lateBtn : ''}</div><div class="tcl" data-scroll="col-${esc(g.id)}">${g.l.map(t => taskRow(t, { card: 1, by })).join('') || '<div class="drophint">Drop here</div>'}</div></section>`).join('');
-      else body = G.map(g => { const off = shut.includes(g.id); return `<div class="grp sect ${g.cls}" ${g.drop ? `data-drop="${g.drop}" data-to="${g.to}"` : ''}><div class="gh"><button data-act="tshut" data-v="${esc(g.id)}" aria-expanded="${!off}"><i class="${off ? 'off' : ''}"></i><b>${g.label}</b><small>${g.l.length}${g.sub ? ' · ' + g.sub : ''}</small></button>${g.id === 'late' ? lateBtn : ''}</div>${off ? '' : g.l.map(t => taskRow(t, { by })).join('')}</div>`; }).join('');
-    }
-    if (!items.length && !board) body = empty(q ? 'Nothing matches your search.' : done ? 'Completed tasks will collect here.' : 'All clear here. Add a task above.');
-    const title = list.startsWith('tag:') ? '#' + list.slice(4) : TLISTS.find(l => l[0] === list)[1];
-    const wk = [...Array(7)].map((_, i) => addDays(k, i - 6)), cnt = wk.map(d => doneOn(d).length);
-    const sel = (f, o, v) => `<select class="tsel" data-ch="tpref" data-f="${f}" aria-label="${f === 'tgroup' ? 'Group by' : 'Order'}">${o.map(([i, l]) => `<option value="${i}" ${v === i ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-    return `<div class="tasks-page">
-      <aside class="card tnav">
-        ${nav('all', 'Everything', openTasks().length)}${nav('today', 'Today', tasksFor('today').length, `data-drop="task-due" data-to="${k}"`)}${nav('upcoming', 'Next 7 days', tasksFor('upcoming').length)}${nav('anytime', 'Someday', tasksFor('anytime').length, 'data-drop="task-due" data-to=""')}${nav('done', 'Completed', 0)}
-        ${Object.keys(tags).length ? `<div class="gl">Tags</div><div class="tagnav" data-scroll="tagnav">${Object.keys(tags).sort((a, b) => tags[b] - tags[a] || a.localeCompare(b)).map(tg => nav('tag:' + esc(tg), '#' + esc(tg), tags[tg], `data-drop="task-tag" data-to="${esc(tg)}"`)).join('')}</div>` : ''}
-        <div class="tstat"><span><b>${cnt.reduce((a, b) => a + b, 0)}</b> finished in 7 days</span>${bars(cnt, { h: 34, hi: 6, tips: wk.map((d, i) => `${relDay(d)}: ${cnt[i]}`) })}</div>
-      </aside>
-      <section class="card tmain">
-        <div class="ch"><h2>${esc(title)}</h2><div class="ttools">${done ? '' : `<div class="segs"><button class="seg ${board ? '' : 'on'}" data-act="tview" data-v="list">List</button><button class="seg ${board ? 'on' : ''}" data-act="tview" data-v="board">Board</button></div>${sel('tgroup', [['date', 'By date'], ['pri', 'By priority'], ['tag', 'By tag']], by)}${sel('tsort', Object.entries(SORTS).map(([i, s]) => [i, s[0]]), sort)}`}<input class="search" id="tSearch" data-in="tsearch" placeholder="Search…" value="${esc(L.tq || '')}" autocomplete="off"></div></div>
-        ${done ? '' : `<form class="adder" data-form="task-add" data-default="${list === 'today' ? 'today' : ''}" data-tag="${list.startsWith('tag:') ? esc(list.slice(4)) : ''}"><input id="qTask2" data-quick data-in="task-preview" placeholder="Add a task… buy filament tomorrow #robot · water plants every 3 days" autocomplete="off"><button class="plus" aria-label="Add task">+</button></form><div class="qprev"></div>`}
-        ${board ? `<div class="tboard">${body}</div>` : `<div class="list" data-scroll="tlist">${body}</div>`}
-      </section>
+    if (q) body = rows(pool);
+    else if (b === 'done') { const by = {}; pool.forEach(t => { const d = keyOf(t.doneAt || t.u); (by[d] = by[d] || []).push(t); }); body = Object.keys(by).map(d => sec(relDay(d), by[d])).join(''); }
+    else if (b === 'all') body = [['Overdue', t => t.due && t.due < k], ['Today', t => t.due === k], ['Tomorrow', t => t.due === addDays(k, 1)], ['Next 7 days', t => t.due > addDays(k, 1) && t.due <= addDays(k, 6)], ['Later', t => t.due > addDays(k, 6)], ['Someday', t => !t.due]].map(([n, f]) => sec(n, pool.filter(f))).join('');
+    else if (isDay) {
+      const late = pool.filter(isLate), on = pool.filter(t => !isLate(t)), timed = on.filter(t => t.s).sort((x, y) => x.s.localeCompare(y.s)), rest = on.filter(t => !t.s);
+      body = sec('Overdue', late, '<button class="link" data-act="late-today">Move all to today</button>') + sec('At a set time', timed) + sec(late.length || timed.length ? 'Any time' : '', rest);
+    } else body = rows(pool);
+    if (!body) body = `<div class="tk0"><span class="orb" style="--s:54px;--p:0%"></span><b>${q ? 'Nothing matches' : b === k ? 'Today is clear' : b === 'done' ? 'Nothing finished yet' : 'Nothing here'}</b><small>${q ? 'Try another word.' : b === 'done' ? 'Completed tasks collect here.' : 'Type a task above, or drag one onto this planet.'}</small></div>`;
+    if (done.length) body += `<button class="more" data-act="tk-done">${L.tkDone ? 'Hide' : 'Show'} ${done.length} done today</button>${L.tkDone ? rows(done) : ''}`;
+    const title = q ? 'Search' : b === 'late' ? 'Overdue' : b === 'later' ? 'Later' : b === 'none' ? 'Someday' : b === 'all' ? 'Everything' : b === 'done' ? 'Completed' : relDay(b);
+    const pl = isDay ? plannedMin(b) : 0, sub = q ? plural(pool.length, 'result') : [isDay && relDay(b) !== fmtDate(b) ? fmtDate(b) : '', b === 'done' ? '' : plural(pool.length, 'task'), pl ? dur(pl) + ' planned' : ''].filter(Boolean).join(' · ');
+    return `<div class="tk-page">${ribbon()}
+      <section class="card tkl"><div class="ch"><div class="tkh"><h2>${esc(title)}</h2><span class="meta">${sub}</span></div>
+          <div class="ttools"><input class="search" id="tSearch" data-in="tsearch" placeholder="Search all tasks…" value="${esc(L.tq || '')}" autocomplete="off"><button class="ic ${b === 'all' ? 'on' : ''}" data-act="tbk" data-v="all">Everything</button><button class="ic ${b === 'done' ? 'on' : ''}" data-act="tbk" data-v="done">Completed</button></div></div>
+        <form class="adder" data-form="task-add" data-default="${isDay ? b : b === 'later' ? addDays(k, 7) : ''}" data-tag="${esc(tf)}"><input id="qTask2" data-quick data-in="task-preview" placeholder="${isDay ? 'Add a task for ' + esc(relDay(b).toLowerCase() === 'today' || relDay(b).toLowerCase() === 'tomorrow' ? relDay(b).toLowerCase() : relDay(b)) : 'Add a task'}… e.g. lab report 14:00 !1 #physics" autocomplete="off"><button class="plus" aria-label="Add task">+</button></form><div class="qprev"></div>
+        ${Object.keys(tags).length > 1 ? `<div class="tags tkt-row">${Object.keys(tags).sort((x, y) => tags[y] - tags[x]).slice(0, 9).map(t => `<button class="tg ${tf === t ? 'on' : ''}" data-act="ttag" data-v="${esc(t)}">#${esc(t)} <i>${tags[t]}</i></button>`).join('')}</div>` : ''}
+        <div class="list" data-scroll="tk-${esc(b)}">${body}</div></section>
+      <aside class="card tkd">${sel ? `<div class="dr-in" id="tkd-${esc(sel.id)}" data-scroll="tkd">${DRAWERS.task(sel.id)}</div>` : '<div class="tk0"><b>Pick a task</b><small>Its steps, notes and dates show here.</small></div>'}</aside>
     </div>`;
   }
 };
-ACT.tlist = el => { L.tlist = el.dataset.v; saveL(); };
-ACT.tview = el => { L.tview = el.dataset.v; saveL(); };
-ACT.tshut = el => { const v = el.dataset.v, a = L.tshut || []; L.tshut = a.includes(v) ? a.filter(x => x !== v) : [...a, v]; saveL(); };
-CHANGE.tpref = el => { L[el.dataset.f] = el.value; saveL(); };
+ACT.tbk = el => { L.tb = el.dataset.v; L.tq = ''; const s = $('#tSearch'); if (s) s.value = ''; saveL(); };
+ACT.ttag = el => { L.ttag = L.ttag === el.dataset.v ? '' : el.dataset.v; saveL(); };
+ACT['tk-done'] = () => { L.tkDone = !L.tkDone; saveL(); };
 INPUT.tsearch = el => { L.tq = el.value; saveL(); render(false); };
 ACT['late-today'] = () => {
   const l = openTasks().filter(isLate).map(t => ({ ...t })), k = today(); l.forEach(t => upd(t.id, { due: k }));
@@ -310,6 +314,4 @@ ACT['late-today'] = () => {
 };
 const dropUpd = (id, f, msg) => { const t = R(id); if (!t) return; const b = { ...t }; upd(id, f); toast(msg, () => { restore(b); render(false); }); };
 DROP['task-due'] = (id, to) => { if ((R(id) || {}).due !== to) dropUpd(id, { due: to }, to ? 'Moved to ' + relDay(to).toLowerCase().replace(/^(mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/, s => s[0].toUpperCase() + s.slice(1)) : 'Moved to someday'); };
-DROP['task-pri'] = (id, to) => dropUpd(id, { pri: +to }, +to ? PRI[to] + ' priority' : 'Priority removed');
-DROP['task-tag'] = (id, to) => dropUpd(id, { tag: to }, to ? 'Tagged #' + to : 'Tag removed');
 DROP['task-dial'] = (id, to, e, el) => { const m = dialMin(el, e); dropUpd(id, { due: today(), s: fromMin(m), e: fromMin(Math.min(1439, m + 60)) }, 'Planned for ' + fromMin(m)); };

@@ -70,8 +70,12 @@ function firstDay() {
 
 /* ---------- galaxy ---------- */
 let gal = null;
+let galSig = [], glowC = null;
+function glowDot() { if (glowC) return glowC; glowC = document.createElement('canvas'); glowC.width = glowC.height = 64; const g = glowC.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(215,225,255,.5)'); r.addColorStop(1, 'rgba(215,225,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return glowC; }
 function drawGalaxy(cv, intro) {
-  const box = cv.parentElement, dpr = Math.min((devicePixelRatio || 1) * Z, 2.5), W = box.clientWidth, H = box.clientHeight;
+  const box = cv.parentElement, dpr = Math.min((devicePixelRatio || 1) * Z, 2), W = box.clientWidth, H = box.clientHeight;
+  // nothing it shows has changed? then leave the picture alone
+  const sg = [cv, index(), W, H, L.vDay, L.vLayer, today()]; if (!intro && sg.every((v, i) => v === galSig[i])) return; galSig = sg;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
   const t0 = today(), f = firstDay(), span = Math.max(1, diffDays(t0, f) + 1), N = Math.max(span, 60);
@@ -88,9 +92,9 @@ function drawGalaxy(cv, intro) {
   const run = (gal ? gal.run : 0) + 1; gal = { stars, cv, W, H, run };
   const maxSc = Math.max(4, ...stars.map(s => s.sc));
   const sel = L.vDay || t0;
-  const start = performance.now(), D = intro ? 1400 : 0;
-  function frame(now) {
-    const p = D ? clamp((now - start) / D, 0, 1) : 1;
+  if (intro && SET().motion === 'full') { cv.classList.remove('gal-in'); requestAnimationFrame(() => cv.classList.add('gal-in')); }
+  function frame() {
+    const p = 1;
     x.clearRect(0, 0, W, H);
     // core glow
     const cg = x.createRadialGradient(cx, cy, 0, cx, cy, Rm * .55);
@@ -112,15 +116,14 @@ function drawGalaxy(cv, intro) {
       if (first) { x.fillStyle = 'rgba(255,255,255,.38)'; x.font = '10px Inter, sans-serif'; x.textAlign = 'center'; const ox = Math.cos(s.th) * 14, oy = Math.sin(s.th) * 14; x.fillText(MON3[parseKey(k).getMonth()], s.x + ox, s.y + oy + 3); }
       if (s.sc < 0) { x.fillStyle = 'rgba(255,255,255,.16)'; x.beginPath(); x.arc(s.x, s.y, 1, 0, 6.283); x.fill(); return; }
       const q = s.sc / maxSc, rad = 1.1 + q * 4.2, al = s.sc ? .35 + q * .65 : .16;
-      if (s.sc) { const gl = x.createRadialGradient(s.x, s.y, 0, s.x, s.y, rad * 3.2); gl.addColorStop(0, `rgba(215,225,255,${al * .5})`); gl.addColorStop(1, 'rgba(215,225,255,0)'); x.fillStyle = gl; x.beginPath(); x.arc(s.x, s.y, rad * 3.2, 0, 6.283); x.fill(); }
+      if (s.sc) { x.globalAlpha = al; x.drawImage(glowDot(), s.x - rad * 3.2, s.y - rad * 3.2, rad * 6.4, rad * 6.4); x.globalAlpha = 1; }
       x.fillStyle = `rgba(255,255,255,${al})`; x.beginPath(); x.arc(s.x, s.y, rad, 0, 6.283); x.fill();
       if (s.line) { x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1; x.beginPath(); x.arc(s.x, s.y, rad + 2.6, 0, 6.283); x.stroke(); }
       if (k === t0) { x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.2; x.beginPath(); x.arc(s.x, s.y, rad + 6, 0, 6.283); x.stroke(); }
       if (k === sel) { x.strokeStyle = '#b8937f'; x.lineWidth = 1.6; x.beginPath(); x.arc(s.x, s.y, rad + 4, 0, 6.283); x.stroke(); }
     });
-    if (p < 1 && gal.run === run) requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  if (intro) requestAnimationFrame(() => { if (gal.run === run) frame(); }); else frame();
 }
 function galaxyHit(e) {
   if (!gal) return null;

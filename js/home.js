@@ -85,8 +85,7 @@ let hoverEv = null;
 function dialMin(el, e) { const r = el.getBoundingClientRect(), a = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) + Math.PI / 2; return Math.round(((a + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 96) % 96 * 15; }
 function dialSVG(k) {
   const nm = nowMin(), isToday = k === today(), blocks = blocksFor(k), R1 = 154;
-  let s = `<g class="spin rev"><circle class="orb" cx="200" cy="200" r="203"/><circle class="sat" cx="403" cy="200" r="2.6"/></g>
-    <g class="spin"><circle class="orb" cx="200" cy="200" r="108"/><circle class="sat" cx="200" cy="92" r="2"/></g>`;
+  let s = '';
   for (let h = 0; h < 24; h++) {
     const a = ang(h * 60), major = h % 6 === 0, [x1, y1] = pt(major ? 182 : 188, a), [x2, y2] = pt(196, a);
     s += `<line class="tick ${major ? 'h' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
@@ -109,10 +108,12 @@ function dialSVG(k) {
   if (isToday) {
     const an = ang(nm), [hx1, hy1] = pt(124, an), [hx2, hy2] = pt(198, an), [dx, dy] = pt(R1, an);
     s += `<line class="hand" x1="${hx1.toFixed(1)}" y1="${hy1.toFixed(1)}" x2="${hx2.toFixed(1)}" y2="${hy2.toFixed(1)}"/>`;
-    s += `<circle class="nowhalo" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="9"/><circle class="nowdot" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="5"/>`;
+    s += `<circle class="nowdot" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="5"/>`;
   }
   return s;
 }
+// the moving parts are separate layers, so the ring itself is never repainted
+const dialOrbits = (k, r = 154) => { const [x, y] = pt(r, ang(nowMin())); return `<i class="oring o1"></i><i class="oring o2"></i><i class="osat s1" data-v="-3" data-h="1"></i><i class="osat s2" data-v="6" data-h="1"></i>${k === today() ? `<i class="ohalo" data-h="${nowMin()}${r}" style="--x:${((x - 200) / 4).toFixed(2)};--y:${((y - 200) / 4).toFixed(2)}"></i>` : ''}`; };
 function centerText(k) {
   const nm = nowMin(), blocks = blocksFor(k), hov = hoverEv && blocks.find(b => b.id === hoverEv);
   if (hov) return [`${hov.s} – ${hov.e}`, hov.n];
@@ -143,7 +144,7 @@ function orbitCard() {
   return `<section class="card h-orbit">
     <div class="ch"><h2>Your day</h2><span class="meta">${left ? plural(left, 'block') + ' left' : 'nothing left'} · ${dur(focusMin)} focused</span></div>
     <div class="orbit-body">
-      <div class="dial-wrap" data-drop="task-dial"><svg class="dial" id="dial" viewBox="0 0 400 400">${dialSVG(k)}</svg>
+      <div class="dial-wrap" data-drop="task-dial">${dialOrbits(k)}<svg class="dial" id="dial" viewBox="0 0 400 400">${dialSVG(k)}</svg>
         <div class="dial-center"><div class="dc-time" id="dcTime">${pad(n.getHours())}:${pad(n.getMinutes())}</div><div class="dc-label" id="dcLabel">${esc(lab)}</div><div class="dc-sub" id="dcSub">${esc(sub)}</div></div>
       </div>
       <div class="plan-list" id="planList" data-scroll="plan">${list}</div>

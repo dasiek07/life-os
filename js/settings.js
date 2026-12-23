@@ -28,7 +28,7 @@ ACT['pref-l'] = el => { const f = el.dataset.f, v = el.dataset.v, a = SET()[f]; 
 ACT['tab-vis'] = el => { setSet({ tabs: tabList().map(([i, on]) => i === el.dataset.v ? [i, on ? 0 : 1] : [i, on]) }); };
 ACT['tab-move'] = el => { const l = tabList(), i = l.findIndex(t => t[0] === el.dataset.v), j = i + (+el.dataset.d); if (j < 0 || j >= l.length) return false; [l[i], l[j]] = [l[j], l[i]]; setSet({ tabs: l }); };
 DROP.tabs = (id, to) => { if (id === to) return; const l = tabList(), a = l.findIndex(t => t[0] === id), b = l.findIndex(t => t[0] === to), [x] = l.splice(a, 1); l.splice(b, 0, x); setSet({ tabs: l }); };
-ACT['look-reset'] = () => { const f = {}; ['theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'motion', 'intro'].forEach(k => { f[k] = DEF_SET[k]; }); setSet(f); toast('Look is back to the original'); };
+ACT['look-reset'] = () => { const f = {}; ['theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro'].forEach(k => { f[k] = DEF_SET[k]; }); setSet(f); toast('Look is back to the original'); };
 INPUT['ft-name'] = el => later('ft' + el.dataset.id, () => { const v = el.value.trim().slice(0, 24); if (v) setSet({ ftypes: ftypes().map(t => t.id === el.dataset.id ? { ...t, n: v } : t) }); });
 ACT['ft-del'] = el => {
   const id = el.dataset.id, t = typeOf(id), n = all('sess').filter(x => x.cat === id).length;
@@ -52,7 +52,8 @@ const SEC = {
   look: () => `<h3>Look</h3>
     ${opt('Theme', '', pick('theme', [['black', 'Black'], ['graphite', 'Graphite'], ['midnight', 'Midnight'], ['warm', 'Warm']]))}
     ${opt('Highlight', 'Buttons, progress and the open tab', `<div class="swatches">${Object.entries(ACCS).map(([v, c]) => `<button class="swc ${SET().acc === v ? 'on' : ''}" style="--c:${c}" data-act="pref" data-f="acc" data-v="${v}" aria-label="${v}" title="${v[0].toUpperCase() + v.slice(1)}"></button>`).join('')}</div>`)}
-    ${opt('Background', '', pick('bg', [['drift', 'Drift'], ['warp', 'Fly'], ['web', 'Constellations'], ['still', 'Still'], ['none', 'Plain']]))}
+    ${opt('Background', '', pick('bg', [['drift', 'Nebula'], ['aurora', 'Aurora'], ['warp', 'Fly'], ['web', 'Constellations'], ['still', 'Still'], ['none', 'Plain']]))}
+    ${opt('Background strength', '', pick('bgp', [[60, 'Subtle'], [100, 'Normal'], [160, 'Strong']]))}
     ${opt('Cards', '', pick('cards', [['glass', 'Glass'], ['solid', 'Solid'], ['line', 'Outline']]))}
     ${opt('Corners', '', pick('rad', [['round', 'Round'], ['soft', 'Soft'], ['sharp', 'Sharp']]))}
     ${opt('Heading font', '', pick('font', [['grotesk', 'Grotesk'], ['inter', 'Inter'], ['serif', 'Serif'], ['mono', 'Mono']]))}
@@ -67,7 +68,7 @@ const SEC = {
   focus: () => `<h3>Focus</h3><div class="opt col"><div><b>Types of work</b><small>What you want to see on the timeline. Rename freely, old blocks follow.</small></div>
     <div class="ftl">${ftypes().map((t, i) => `<div class="ftr"><i class="tdot" style="--c:${tint(i)}"></i><input data-in="ft-name" data-id="${t.id}" value="${esc(t.n)}" autocomplete="off" aria-label="Type name"><button class="ic" data-act="ft-up" data-id="${t.id}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="ic" data-act="ft-del" data-id="${t.id}" aria-label="Remove">×</button></div>`).join('')}
     <form class="adder" data-form="ft-add"><input placeholder="New type…" autocomplete="off" aria-label="New type"><button class="plus" aria-label="Add type">+</button></form></div></div>
-    ${opt('Type colours', '', pick('ftint', [['quiet', 'Quiet greys'], ['colour', 'Soft colours']]))}
+    ${opt('Type colours', '', pick('ftint', [['quiet', 'Soft'], ['colour', 'Vivid']]))}
     ${opt('Daily goal', 'Minutes. 0 turns it off.', numIn('focusGoal', 'min="0" max="960" step="15"'))}
     ${opt('Timer lengths', 'Up to four, in minutes', `<input class="nin wide" data-ch="set-lens" value="${SET().lens.join(', ')}" autocomplete="off">`)}
     ${opt('Break length', 'Minutes', numIn('breakMin', 'min="1" max="60"'))}

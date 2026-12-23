@@ -42,6 +42,7 @@ addEventListener('keydown', e => {
   if (i >= 0) { const t = visTabs()[i]; if (t) go(t[0]); e.preventDefault(); return; }
   if (e.key === '/') { e.preventDefault(); qbOpen(); return; }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const b = $(`#view [data-act$="-day"][data-v="${e.key === 'ArrowLeft' ? -1 : 1}"],#view [data-act=m-month][data-v="${e.key === 'ArrowLeft' ? -1 : 1}"]`); if (b && !b.disabled) { e.preventDefault(); b.click(); } return; }
+  if (route === 'tasks' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { const l = $$('.tkl .task'), i = l.findIndex(t => t.classList.contains('sel')), t = l[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, l.length - 1)]; e.preventDefault(); if (t) { t.click(); const n = $('.tkl .task.sel'); if (n) n.scrollIntoView({ block: 'nearest' }); } return; }
   if (e.key === 'n' || e.key === 'N') { const q = $('#view [data-quick]'); if (q) { q.focus(); e.preventDefault(); } return; }
   if (e.key === ' ' && route === 'focus') { e.preventDefault(); tmToggle(); render(false); }
 });
@@ -69,6 +70,8 @@ const doIntro = firstOpen && SET().intro && SET().motion === 'full' && !matchMed
 if (!doIntro) $('#intro').classList.add('off');
 render(true);
 if (doIntro) introPlay();
+// get the other tabs ready while nothing is happening, so the first click on them is quick
+visTabs().filter(t => t[0] !== route).forEach((t, i) => setTimeout(() => { if (!document.hidden) document.createElement('template').innerHTML = VIEWS[t[0]].html(); }, 3200 + i * 350));
 Sync.init();
 let lastMin = nowMin(), lastDay = today();
 setInterval(() => {
