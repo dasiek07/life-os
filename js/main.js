@@ -25,7 +25,6 @@ function seed() {
 
 /* ---------- header ---------- */
 function buildChrome() {
-  $('#tabs').innerHTML = TABS.map(([id, label], i) => `<button data-act="go" data-v="${id}" title="${label} (${i + 1})">${label}</button>`).join('');
   const db = $('#demoBtn'); db.classList.toggle('on', DEMO); db.setAttribute('aria-checked', DEMO);
   const nm = $('#name');
   nm.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nm.blur(); } });
@@ -35,43 +34,18 @@ function buildChrome() {
 
 /* ---------- keyboard ---------- */
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (drawer) { closeDrawer(); return; } if (isTyping()) document.activeElement.blur(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!tour) qbOpen(); return; }
+  if (tour) { if (e.key === 'Escape') tourEnd(); else if (e.key === 'ArrowRight') tourGo(1); else if (e.key === 'ArrowLeft' && tour.i) tourGo(-1); return; }
+  if (e.key === 'Escape') { if (dg) { dragEnd(e, false); return; } if (drawer) { closeDrawer(); return; } if (isTyping()) document.activeElement.blur(); return; }
   if (isTyping() || e.ctrlKey || e.metaKey || e.altKey || drawer) return;
   const i = '12345678'.indexOf(e.key);
-  if (i >= 0) { go(TABS[i][0]); e.preventDefault(); return; }
+  if (i >= 0) { const t = visTabs()[i]; if (t) go(t[0]); e.preventDefault(); return; }
+  if (e.key === '/') { e.preventDefault(); qbOpen(); return; }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const b = $(`#view [data-act$="-day"][data-v="${e.key === 'ArrowLeft' ? -1 : 1}"],#view [data-act=m-month][data-v="${e.key === 'ArrowLeft' ? -1 : 1}"]`); if (b && !b.disabled) { e.preventDefault(); b.click(); } return; }
   if (e.key === 'n' || e.key === 'N') { const q = $('#view [data-quick]'); if (q) { q.focus(); e.preventDefault(); } return; }
   if (e.key === ' ' && route === 'focus') { e.preventDefault(); tmToggle(); render(false); }
 });
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h !== route && TABS.some(t => t[0] === h)) go(h); });
-
-/* ---------- starfield ---------- */
-(function stars() {
-  const c = $('#stars'), x = c.getContext('2d'); if (!x) return;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let W, H, dpr, P = [], shoot = null, last = 0, nextShoot = performance.now() + 6000;
-  const resize = () => {
-    dpr = Math.min(devicePixelRatio || 1, 1.5); W = c.width = innerWidth * dpr; H = c.height = innerHeight * dpr;
-    P = [...Array(Math.round(innerWidth * innerHeight / 7000))].map(() => ({ x: Math.random() * W, y: Math.random() * H, r: (Math.random() < .92 ? .5 + Math.random() * .7 : 1.2 + Math.random() * .9) * dpr, a: Math.random() * 6.3, s: .4 + Math.random() * 1.6 }));
-    draw(0);
-  };
-  function draw(t) {
-    x.clearRect(0, 0, W, H);
-    for (const p of P) { const tw = .35 + .65 * (.5 + .5 * Math.sin(p.a + t * .001 * p.s)); x.globalAlpha = tw * (p.r > 1.5 * dpr ? .95 : .6); x.fillStyle = '#fff'; x.beginPath(); x.arc(p.x, p.y, p.r, 0, 6.283); x.fill(); }
-    if (shoot) {
-      const k = (t - shoot.t0) / 900;
-      if (k > 1) shoot = null;
-      else { const hx = shoot.x + shoot.dx * k, hy = shoot.y + shoot.dy * k, g = x.createLinearGradient(hx, hy, hx - shoot.dx * .25, hy - shoot.dy * .25); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.globalAlpha = 1 - k; x.strokeStyle = g; x.lineWidth = 1.2 * dpr; x.beginPath(); x.moveTo(hx, hy); x.lineTo(hx - shoot.dx * .25, hy - shoot.dy * .25); x.stroke(); }
-    }
-    x.globalAlpha = 1;
-  }
-  function loop(t) {
-    requestAnimationFrame(loop);
-    if (document.hidden || t - last < 50) return; last = t;
-    if (!shoot && t > nextShoot) { shoot = { t0: t, x: Math.random() * W * .7, y: Math.random() * H * .4, dx: W * .25, dy: H * .12 }; nextShoot = t + 9000 + Math.random() * 14000; }
-    draw(t);
-  }
-  addEventListener('resize', resize); resize(); if (!reduce) requestAnimationFrame(loop);
-})();
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h !== route && (isVis(h) || h === 'settings')) go(h); });
 
 /* ---------- app updates (same as Listo: check version.json, reload when idle) ---------- */
 const VER = document.querySelector('meta[name=lo-version]').content;
@@ -87,14 +61,20 @@ async function checkVersion() {
 /* ---------- boot ---------- */
 seed();
 buildChrome();
+autoTx();
 tmCatchUp();
+// the start animation plays once per opened window, never after an update or a demo switch
+const firstOpen = (() => { try { const f = !sessionStorage.getItem('lifeos.open'); sessionStorage.setItem('lifeos.open', '1'); return f; } catch (e) { return false; } })();
+const doIntro = firstOpen && SET().intro && SET().motion === 'full' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (!doIntro) $('#intro').classList.add('off');
 render(true);
+if (doIntro) introPlay();
 Sync.init();
 let lastMin = nowMin(), lastDay = today();
 setInterval(() => {
   tmTick();
   const m = nowMin();
-  if (today() !== lastDay) { lastDay = today(); lastMin = m; softRender(); }
+  if (today() !== lastDay) { lastDay = today(); lastMin = m; autoTx(); softRender(); }
   else if (m !== lastMin) { lastMin = m; if (route === 'today' || route === 'focus') softRender(); else paintHeader(); }
 }, 250);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

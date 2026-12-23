@@ -13,7 +13,7 @@ function dayEvents(k) {
     if (t.done && t.doneAt && keyOf(t.doneAt) === k) at(t.doneAt, 'task', 'Completed: ' + t.title, t.tag ? '#' + t.tag : '');
     if (t.created && keyOf(t.created) === k && !String(t.id).startsWith('seed-')) at(t.created, 'task', 'Added task: ' + t.title, t.due ? 'for ' + relDay(t.due).toLowerCase() : '', 'dim');
   });
-  all('sess').forEach(x => { if (keyOf(x.start) === k) at(x.start, 'focus', `Focused ${dur(x.min)}${x.label ? ' on ' + x.label : ''}`, `${hm(x.start)}–${hm(x.end)}${x.full ? '' : ' · stopped early'}${x.manual ? ' · logged by hand' : ''}`); });
+  all('sess').forEach(x => { if (keyOf(x.start) === k) at(x.start, 'focus', `${typeOf(x.cat).id ? typeOf(x.cat).n : 'Focus'}${x.label ? ': ' + x.label : ''}`, `${hm(x.start)}–${hm(endOf(x))} · ${dur(x.min)}${x.note ? ' · ' + x.note : ''}`); });
   if (k <= today()) planFor(k).filter(p => !p.created || keyOf(p.created) <= k).forEach(p => {
     const d = parseKey(k); const [h, m] = p.s.split(':').map(Number); d.setHours(h, m, 0, 0);
     at(d.getTime(), 'plan', p.n, `planned ${p.s}–${p.e}`, 'dim');
@@ -37,13 +37,22 @@ function dayEvents(k) {
   return ev.sort((a, b) => a.t - b.t);
 }
 // activity per day in one pass (used to size the stars)
-function scoreMap() {
-  const m = {}, inc = k => { if (k) m[k] = (m[k] || 0) + 1; };
+const LAYERS = [['all', 'Everything'], ['focus', 'Focus'], ['task', 'Tasks done'], ['journal', 'Journal'], ['habit', 'Habits'], ['body', 'Body'], ['money', 'Money']];
+CHANGE['v-layer'] = el => { L.vLayer = el.value; saveL(); };
+ACT['v-random'] = () => { const m = Object.keys(scoreMap()).filter(k => k < today()); if (!m.length) { toast('No past days yet'); return false; } L.vDay = m[Math.floor(Math.random() * m.length)]; L.vMode = 'day'; L.vFilt = 'all'; saveL(); };
+function scoreMap(layer = 'all') {
+  const m = {}, inc = (k, n = 1) => { if (k) m[k] = (m[k] || 0) + n; };
+  if (layer === 'focus') { all('sess').forEach(x => inc(keyOf(x.start), x.min)); return m; }
+  if (layer === 'task') { all('task').forEach(t => { if (t.done && t.doneAt) inc(keyOf(t.doneAt)); }); return m; }
+  if (layer === 'habit') { all('habit').forEach(h => Object.keys(h.days || {}).forEach(k => inc(k))); return m; }
+  if (layer === 'money') { all('tx').forEach(t => { if (t.kind === 'out') inc(t.date, t.amt); }); for (const k in m) m[k] = Math.sqrt(m[k]); return m; }
+  if (layer === 'journal') { all('day').forEach(d => { if (d.line || d.mood != null) inc(d.date, 1 + (d.mood || 0)); }); return m; }
+  if (layer === 'body') { all('wo').forEach(w => inc(w.date, 3)); all('day').forEach(d => { if (d.steps) inc(d.date, d.steps / 4000); if (d.sleepH) inc(d.date, d.sleepH / 6); }); return m; }
   all('task').forEach(t => { if (t.done && t.doneAt) inc(keyOf(t.doneAt)); });
   all('sess').forEach(x => inc(keyOf(x.start)));
   all('dl').forEach(d => { if (d.done && d.doneAt) inc(keyOf(d.doneAt)); });
   all('goal').forEach(g => { (g.ms || []).forEach(x => { if (x.d && x.at) inc(keyOf(x.at)); }); if (g.done && g.doneAt) inc(keyOf(g.doneAt)); });
-  all('habit').forEach(h => Object.keys(h.days || {}).forEach(inc));
+  all('habit').forEach(h => Object.keys(h.days || {}).forEach(k => inc(k)));
   all('wo').forEach(w => inc(w.date));
   all('tx').forEach(t => inc(t.date));
   all('day').forEach(d => { if (d.line) inc(d.date); if (d.mood != null) inc(d.date); if (d.water || d.steps || d.sleepH) inc(d.date); });
@@ -62,22 +71,21 @@ function firstDay() {
 /* ---------- galaxy ---------- */
 let gal = null;
 function drawGalaxy(cv, intro) {
-  const box = cv.parentElement.getBoundingClientRect();
-  const dpr = Math.min(devicePixelRatio || 1, 2), W = box.width, H = box.height;
+  const box = cv.parentElement, dpr = Math.min((devicePixelRatio || 1) * Z, 2.5), W = box.clientWidth, H = box.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
   const t0 = today(), f = firstDay(), span = Math.max(1, diffDays(t0, f) + 1), N = Math.max(span, 60);
   const Rm = Math.min(W, H) / 2 - 26, cx = W / 2, cy = H / 2;
   // arms further apart than the stars on them, so the spiral reads clearly
   const g = clamp(Rm * Math.sqrt(2.4 * Math.PI / N), 14, 80), a = g / (2 * Math.PI), sArc = g / 2.4;
-  const stars = [], SM = scoreMap();
+  const stars = [], SM = scoreMap(L.vLayer || 'all');
   for (let i = 0; i < N; i++) {
     const k = addDays(t0, -(N - 1 - i));
     const th = Math.sqrt(2 * (i + 2) * sArc / a) + 0.6, r = a * th;
     const sc = k >= f ? (SM[k] || 0) : -1, d = R('day:' + k);
     stars.push({ k, x: cx + Math.cos(th) * r, y: cy + Math.sin(th) * r, sc, mood: d ? d.mood : null, line: !!(d && d.line), th, r });
   }
-  gal = { stars, cv, W, H };
+  const run = (gal ? gal.run : 0) + 1; gal = { stars, cv, W, H, run };
   const maxSc = Math.max(4, ...stars.map(s => s.sc));
   const sel = L.vDay || t0;
   const start = performance.now(), D = intro ? 1400 : 0;
@@ -110,17 +118,19 @@ function drawGalaxy(cv, intro) {
       if (k === t0) { x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.2; x.beginPath(); x.arc(s.x, s.y, rad + 6, 0, 6.283); x.stroke(); }
       if (k === sel) { x.strokeStyle = '#b8937f'; x.lineWidth = 1.6; x.beginPath(); x.arc(s.x, s.y, rad + 4, 0, 6.283); x.stroke(); }
     });
-    if (p < 1) requestAnimationFrame(frame);
+    if (p < 1 && gal.run === run) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 }
 function galaxyHit(e) {
   if (!gal) return null;
-  const r = gal.cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const r = gal.cv.getBoundingClientRect(), mx = (e.clientX - r.left) / Z, my = (e.clientY - r.top) / Z;
   let best = null, bd = 18 * 18;
   gal.stars.forEach(s => { if (s.sc < 0) return; const d = (s.x - mx) ** 2 + (s.y - my) ** 2; if (d < bd) { bd = d; best = s; } });
   return best;
 }
+
+const gCount = k => { const n = dayEvents(k).length; return n ? plural(n, 'thing') + ' logged' : 'quiet day'; };
 
 /* ---------- recall + search ---------- */
 function recallHtml(k) {
@@ -151,7 +161,7 @@ function searchAll(q) {
   const hit = s => s && String(s).toLowerCase().includes(q);
   all('task').forEach(t => { if (hit(t.title) || hit(t.notes) || hit(t.tag)) out.push({ k: t.done && t.doneAt ? keyOf(t.doneAt) : keyOf(t.created || Date.now()), kind: 'task', text: t.title, sub: t.done ? 'completed' : 'open task' }); });
   all('day').forEach(d => { if (hit(d.line) || (d.tags || []).some(hit)) out.push({ k: d.date, kind: 'journal', text: d.line || (d.tags || []).map(x => '#' + x).join(' '), sub: d.mood != null ? MOODS[d.mood] : '' }); });
-  all('sess').forEach(x => { if (hit(x.label)) out.push({ k: keyOf(x.start), kind: 'focus', text: x.label, sub: dur(x.min) }); });
+  all('sess').forEach(x => { if (hit(x.label) || hit(x.note) || hit(typeOf(x.cat).n)) out.push({ k: keyOf(x.start), kind: 'focus', text: x.label || typeOf(x.cat).n, sub: dur(x.min) }); });
   all('tx').forEach(t => { if (hit(t.note) || hit(t.cat)) out.push({ k: t.date, kind: 'money', text: t.note || t.cat, sub: `${t.kind === 'in' ? '+' : '−'}${dec(Math.abs(t.amt))} ${c}` }); });
   all('goal').forEach(g => { if (hit(g.n) || hit(g.why) || (g.ms || []).some(m => hit(m.t))) out.push({ k: keyOf(g.created || Date.now()), kind: 'goal', text: g.n, sub: g.done ? 'achieved' : goalP(g) + '%' }); });
   all('dl').forEach(d => { if (hit(d.n) || hit(d.notes)) out.push({ k: d.d, kind: 'deadline', text: d.n, sub: d.done ? 'done' : 'due' }); });
@@ -182,12 +192,12 @@ VIEWS.vault = {
     }
     return `<div class="vault-page">
       <section class="card v-galaxy">
-        <div class="ch"><h2>Your galaxy</h2><span class="meta">${plural(span, 'day')} · ${num(total)} things remembered</span></div>
+        <div class="ch"><h2>Your galaxy</h2><div class="daynav"><span class="meta">${plural(span, 'day')} · ${num(total)} things</span><select class="tsel" data-ch="v-layer" aria-label="What the stars show">${LAYERS.map(([i, l]) => `<option value="${i}" ${(L.vLayer || 'all') === i ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
         <div class="gx"><canvas id="galaxy"></canvas><div class="gtip" id="gtip"></div></div>
         <div class="glegend"><span><i class="s1"></i>quiet day</span><span><i class="s3"></i>busy day</span><span><i class="sl"></i>has a journal line</span><span><i class="st"></i>today</span><span><i class="ss"></i>selected</span></div>
       </section>
       <section class="card v-recall">
-        <div class="ch"><div class="segs"><button class="seg ${mode === 'day' ? 'on' : ''}" data-act="v-mode" data-v="day">Recall a day</button><button class="seg ${mode === 'search' ? 'on' : ''}" data-act="v-mode" data-v="search">Search</button></div>${mode === 'day' && k !== today() ? '<button class="link" data-act="v-day" data-v="today">Today</button>' : ''}</div>
+        <div class="ch"><div class="segs"><button class="seg ${mode === 'day' ? 'on' : ''}" data-act="v-mode" data-v="day">Recall a day</button><button class="seg ${mode === 'search' ? 'on' : ''}" data-act="v-mode" data-v="search">Search</button></div><div class="daynav">${mode === 'day' ? `${k !== today() ? '<button class="link" data-act="v-day" data-v="today">Today</button>' : ''}<button class="ic" data-act="v-random" title="Jump to a random day">Surprise me</button>${k <= today() && isVis('journal') ? `<button class="ic" data-act="j-edit" data-k="${k}">Edit day</button>` : ''}` : ''}</div></div>
         ${right}
       </section>
     </div>`;
@@ -201,7 +211,7 @@ VIEWS.vault = {
       if (!s) { tip.classList.remove('on'); cv.style.cursor = ''; return; }
       cv.style.cursor = 'pointer';
       const d = R('day:' + s.k);
-      tip.innerHTML = `<b>${fmtDate(s.k, { year: true })}</b><span>${s.sc ? plural(s.sc, 'thing') + ' logged' : 'quiet day'}${d && d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() : ''}</span>${d && d.line ? `<em>“${esc(d.line.slice(0, 90))}”</em>` : ''}`;
+      tip.innerHTML = `<b>${fmtDate(s.k, { year: true })}</b><span>${gCount(s.k)}${d && d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() : ''}</span>${d && d.line ? `<em>“${esc(d.line.slice(0, 90))}”</em>` : ''}`;
       tip.style.left = s.x + 'px'; tip.style.top = s.y + 'px'; tip.classList.add('on');
     });
     cv.addEventListener('mouseleave', () => tip.classList.remove('on'));

@@ -24,7 +24,7 @@ const Sync = {
     this.user = u || null;
     if (this.user && this.user.id !== was) { this.subscribe(); this.pull(); }
     if (!this.user) { if (this.chan) { this.client.removeChannel(this.chan); this.chan = null; } this.status = 'local'; }
-    this.paint(); if (drawer && drawer.kind === 'settings') renderDrawer();
+    this.paint(); setRefresh();
   },
   subscribe() {
     if (this.chan) this.client.removeChannel(this.chan);
@@ -43,7 +43,7 @@ const Sync = {
     if (!remote || !remote.state || !remote.state.recs) return false;
     const before = sig(S), merged = mergeStates(S, remote.state);
     if (sig(merged) === before) return false;
-    S = merged; persist(); softRender(); return true;
+    S = merged; autoTx(); persist(); softRender(); return true;
   },
   async pull() {
     if (!this.user) return;

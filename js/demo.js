@@ -24,7 +24,7 @@ function demoSeed() {
   let n = 0;
   const rec = (type, f, created = now, id = 'demo-' + type + (++n)) => (S.recs[id] = { ...f, id, type, created, u: created });
 
-  rec('set', { name: 'Alex', waterGoal: 2000, sleepGoal: 8, stepsGoal: 8000, currency: 'PLN', opening: 1850 }, at(first, 9), 'settings');
+  rec('set', { ...(S.recs.settings || {}), name: 'Alex', waterGoal: 2000, sleepGoal: 8, stepsGoal: 8000, currency: 'PLN', opening: 1850 }, at(first, 9), 'settings');
 
   /* ---- weekly timetable + routines ---- */
   const wkday = i => addDays(weekStart(first), 7 + i); // 0 = Monday
@@ -67,6 +67,7 @@ function demoSeed() {
     'Kept the streak alive with ten honest minutes.', 'Ten kilometres. Non-stop. Me.', 'Turned a no into a maybe.'];
   const line = deck(L0), extra = { sport: .5, friends: .3, family: .15, creative: .22, outside: .28, rest: .2, stress: .16 };
   const days = {};
+  const KIND = { 'Robot arm firmware': 'build', 'Calculus problems': 'study', 'C++ game': 'code', 'Physics report': 'study', 'Control theory notes': 'study', 'Reading papers': 'read', 'Portfolio website': 'code', 'SolidWorks assembly': 'build' };
   let weight = 82.3, wave = 0;
   for (let i = 0; i <= N; i++) {
     const k = addDays(first, i), wd = parseKey(k).getDay(), wkend = wd === 0 || wd === 6, prog = i / N, last = k === t0;
@@ -100,7 +101,8 @@ function demoSeed() {
     if (last && !slots.some(s => s[0] === 8)) slots.push([8, 5]);
     slots.forEach(([h, m]) => {
       const full = chance(.86), base = pick([25, 25, 50, 50, 50, 90]), min = full ? base : ri(9, base - 3), s = at(k, h, m + ri(0, 12));
-      if (s + min * 60000 < now) rec('sess', { start: s, end: s + min * 60000, min, label: wPick(), taskId: '', full }, s);
+      const lb = wPick();
+      if (s + min * 60000 < now) rec('sess', { start: s, end: s + min * 60000, min, label: lb, cat: KIND[lb] || 'other', taskId: '', full, note: chance(.12) ? pick(['Left off at the last example', 'Went well, phone away', 'Needs one more pass', 'Finally clicked']) : '' }, s);
     });
 
     /* ---- workouts ---- */
@@ -153,6 +155,7 @@ function demoSeed() {
   open('Meeting with thesis supervisor', 0, 2, 'study', { s: '14:30', e: '15:00' });
   open('Reply to the internship offer', 0, 0, 'career');
   open('Buy filament', 0, 3, 'home');
+  open('Water the plants', 1, 0, 'home', { rep: 'd3' }); open('Weekly review', 4, 2, 'review', { rep: 'weekly' });
   open('Slides for the robotics club', 1, 2, 'robot', { subs: st(['Outline', true], ['Photos', false], ['Rehearse once', false]) });
   open('Mechanics chapter 12', 1, 0, 'mechanics'); open('Tune the PID on joint 2', 2, 2, 'robot'); open('Write the save system', 3, 0, 'code', { notes: 'Plain text file first. Versioned header.' });
   open('Physics lab report 14', 4, 1, 'physics', { subs: st(['Plots', false], ['Uncertainties', false], ['Conclusion', false]) });
@@ -182,5 +185,5 @@ function demoSeed() {
   goal('Pass the B2 English exam', 'Skills', 250, null, '', [['Vocabulary', 170], ['Mock exam', 112], ['Exam', 98]], 98);
   goal('Ten pull-ups', 'Health', 220, null, '', [['Five', 160], ['Ten', 33]], 33);
   L.seeded = true;
-  if (typeof T !== 'undefined') T.label = 'Finish inverse kinematics for the arm';
+  if (typeof T !== 'undefined') { T.label = 'Finish inverse kinematics for the arm'; T.cat = 'build'; }
 }

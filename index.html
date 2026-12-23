@@ -20,7 +20,7 @@
 </head>
 <body>
   <canvas id="stars"></canvas>
-  <div class="nebula"></div>
+  <div class="nebula"><i></i><i></i><i></i></div>
   <div class="wrap">
     <header class="top">
       <div class="hello">
@@ -32,8 +32,9 @@
     <nav class="bar">
       <div class="tabs" id="tabs"></div>
       <div class="bar-right">
+        <button class="qk" id="qkBtn" data-act="qb-open" title="Quick bar: add, jump, search"><span>Quick bar</span><kbd>Ctrl K</kbd></button>
         <button class="dsw" id="demoBtn" data-act="demo-toggle" role="switch" aria-checked="false" title="Fill the app with months of sample data. Your own data stays untouched."><span>Demo</span><i></i></button>
-        <button class="sync s-local" id="syncBtn" data-act="settings-open"><i></i><span id="syncTxt">Local only</span></button>
+        <button class="sync s-local" id="syncBtn" data-act="settings-open" data-sec="account"><i></i><span id="syncTxt">Local only</span></button>
         <button class="gear" data-act="settings-open" aria-label="Settings" title="Settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
         </button>
@@ -45,6 +46,9 @@
   <aside class="drawer" id="drawer" aria-hidden="true"></aside>
   <div class="toast" id="toast" role="status"></div>
   <div class="tip" id="tip"></div>
+  <div id="qb" class="qb"></div>
+  <div id="tour" class="tour"></div>
+  <div id="intro" class="intro" aria-hidden="true"><svg viewBox="0 0 200 200"><circle class="i-t" cx="100" cy="100" r="70"/><circle class="i-r" cx="100" cy="100" r="70" pathLength="1"/><circle class="i-r in" cx="100" cy="100" r="54" pathLength="1"/><g class="i-g"><circle class="i-d" cx="100" cy="30" r="4.5"/></g></svg><b>Life OS</b></div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfe6ff" stop-opacity=".2"/><stop offset="1" stop-color="#dfe6ff" stop-opacity="0"/></linearGradient></defs></svg>
 
   <script src="config.js"></script>
@@ -59,6 +63,8 @@
   <script src="js/vault.js"></script>
   <script src="js/sync.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/extra.js"></script>
+  <script src="js/bg.js"></script>
   <script src="js/demo.js"></script>
   <script src="js/main.js"></script>
 </body>

@@ -88,36 +88,36 @@ VIEWS.body = {
     const kindSel = L.woKind || 'Gym';
 
     return `<div class="body-page">
-      <div class="b-head"><div class="daynav"><button class="ic" data-act="body-day" data-v="-1" aria-label="Previous day">‹</button><b>${k === today() ? 'Today' : fmtDate(k)}</b><button class="ic" data-act="body-day" data-v="1" ${k >= today() ? 'disabled' : ''} aria-label="Next day">›</button>${k !== today() ? '<button class="pill" data-act="body-day" data-v="0">Back to today</button>' : ''}</div><button class="link" data-act="settings-open">Targets →</button></div>
-      <div class="insts">
-        <section class="card inst">
+      <div class="b-head"><div class="daynav"><button class="ic" data-act="body-day" data-v="-1" aria-label="Previous day">‹</button><b>${k === today() ? 'Today' : fmtDate(k)}</b><button class="ic" data-act="body-day" data-v="1" ${k >= today() ? 'disabled' : ''} aria-label="Next day">›</button>${k !== today() ? '<button class="pill" data-act="body-day" data-v="0">Back to today</button>' : ''}</div><button class="link" data-act="settings-open" data-sec="log">Cards and goals →</button></div>
+      <div class="insts" style="--n:${Math.max(1, st.insts.length)}">
+        ${st.insts.includes('water') ? `<section class="card inst">
           <div class="ch"><h2>Water</h2><span class="meta">goal ${num(st.waterGoal)} ml</span></div>
           <div class="inst-mid">${ring(water / st.waterGoal * 100, 112, 6, rv(num(water), 'ml'))}</div>
           <div class="inst-ctl"><button class="pill" data-act="water" data-k="${k}" data-d="-250" ${water ? '' : 'disabled'}>−250</button><button class="pill" data-act="water" data-k="${k}" data-d="250">+250</button><button class="pill" data-act="water" data-k="${k}" data-d="500">+500</button></div>
-        </section>
-        <section class="card inst">
+        </section>` : ''}
+        ${st.insts.includes('sleep') ? `<section class="card inst">
           <div class="ch"><h2>Sleep</h2><span class="meta">goal ${st.sleepGoal} h</span></div>
           <div class="inst-mid">${ring((sleepH || 0) / st.sleepGoal * 100, 112, 6, rv(sleepH != null ? dec(sleepH, 1) : '—', 'hours'))}</div>
           <div class="inst-ctl col">
             <div class="tpair"><label>Bed<input type="time" data-ch="day-time" data-f="bed" data-k="${k}" value="${d.bed || ''}"></label><i>→</i><label>Woke<input type="time" data-ch="day-time" data-f="wake" data-k="${k}" value="${d.wake || ''}"></label></div>
             ${charge(k, 'sleepQ', d.sleepQ, QUALITY)}
           </div>
-        </section>
-        <section class="card inst">
+        </section>` : ''}
+        ${st.insts.includes('steps') ? `<section class="card inst">
           <div class="ch"><h2>Steps</h2><span class="meta">goal ${num(st.stepsGoal)}</span></div>
           <div class="inst-mid">${ring((steps || 0) / st.stepsGoal * 100, 112, 6, rv(steps ? Math.round(steps / st.stepsGoal * 100) + '%' : '—', 'of goal'))}</div>
           <div class="inst-ctl"><input class="inst-in" id="bSteps" type="text" inputmode="numeric" data-in="day-num" data-f="steps" data-k="${k}" value="${steps != null ? steps : ''}" placeholder="Type today's steps" aria-label="Steps"></div>
-        </section>
-        <section class="card inst">
+        </section>` : ''}
+        ${st.insts.includes('weight') ? `<section class="card inst">
           <div class="ch"><h2>Weight</h2><span class="meta">${wdelta != null ? `<span class="${wdelta > 0 ? 'up' : 'down'}">${wdelta > 0 ? '▲' : wdelta < 0 ? '▼' : ''} ${Math.abs(wdelta)} kg</span>` : prevW ? 'last ' + prevW + ' kg' : 'now and then'}</span></div>
           <div class="inst-mid wmid"><div class="wbig"><input id="bWeight" type="text" inputmode="decimal" data-in="day-num" data-f="weight" data-k="${k}" value="${d.weight != null ? d.weight : ''}" placeholder="—" aria-label="Weight in kg"><em>kg</em></div></div>
           <div class="inst-ctl spark">${d60.some(Boolean) ? line(d60, { h: 40 }) : '<small>Your trend line appears after a few entries.</small>'}</div>
-        </section>
-        <section class="card inst">
+        </section>` : ''}
+        ${st.insts.includes('energy') ? `<section class="card inst">
           <div class="ch"><h2>Energy</h2><span class="meta">how you feel</span></div>
           <div class="inst-mid">${charge(k, 'energy', d.energy, ENERGY, 'big')}</div>
           <div class="inst-ctl"><small>Shared with your journal check-in.</small></div>
-        </section>
+        </section>` : ''}
       </div>
       <section class="card b-chart">
         <div class="ch"><h2>Last 30 days</h2><div class="segs">${Object.entries(CH).map(([id, c]) => `<button class="seg ${m === id ? 'on' : ''}" data-act="b-chart" data-v="${id}">${c[0]}</button>`).join('')}</div></div>

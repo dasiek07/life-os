@@ -1,51 +1,125 @@
 'use strict';
 /* ==========================================================================
-   SETTINGS — account & sync, targets, money, data (export / import / reset)
+   SETTINGS — tabs, look, home, focus, targets, account & sync, data, guide
+   Every choice lives in the one 'settings' record, so it syncs like the rest.
    ========================================================================== */
-ACT['settings-open'] = () => openDrawer('settings', '');
+const SECS = [['tabs', 'Tabs'], ['look', 'Look'], ['today', 'Today'], ['focus', 'Focus'], ['log', 'Body & Journal'], ['account', 'Account & sync'], ['data', 'Your data'], ['guide', 'How to use']];
+let setBack = 'today';
+ACT['settings-open'] = el => {
+  if (el && el.dataset && el.dataset.sec) { L.setSec = el.dataset.sec; saveL(); }
+  if (route === 'settings' && !(el && el.dataset && el.dataset.sec)) { go(setBack); return false; }
+  if (route !== 'settings') setBack = route;
+  go('settings'); return false;
+};
+ACT['set-sec'] = el => { L.setSec = el.dataset.v; saveL(); };
+function setRefresh() { if (route === 'settings') render(false); }
 let authBusy = false, authMsg = '';
-DRAWERS.settings = () => {
-  const st = SET(), u = Sync.user, hasCfg = !!Sync.client;
-  const acct = DEMO ? `<p class="hint">Demo mode is on, so nothing here is saved or synced. Your own data is untouched.</p><div class="dr-foot left"><button class="btn primary" data-act="demo-toggle">Turn demo off</button></div>` : !CFG.supabaseUrl ? `<p class="hint">Sync is not configured in config.js.</p>`
-    : !hasCfg ? `<p class="hint">Connecting to the sync server… (you may be offline)</p>`
-    : u ? `<div class="acct"><div><b>${esc(u.email)}</b><small>${{ synced: 'Everything is synced', syncing: 'Syncing…', pending: 'Saving…', offline: 'Offline — will sync when back online', error: 'Sync problem: ' + esc(Sync.err) }[Sync.status] || ''}</small></div></div>
-        <div class="dr-foot left"><button class="btn" data-act="sync-now">Sync now</button><button class="btn ghost" data-act="sign-out">Sign out</button></div>`
-    : `<p class="hint">Sign in with the same account you use for Listo. Your data then syncs between this computer and your phone.</p>
-      <form class="authf" data-form="sign-in"><input id="aEmail" type="email" placeholder="Email" autocomplete="email" required><input id="aPass" type="password" placeholder="Password" autocomplete="current-password" required minlength="6">
-      <div class="frow"><button class="btn primary" ${authBusy ? 'disabled' : ''}>Sign in</button><button type="button" class="btn ghost" data-act="sign-up" ${authBusy ? 'disabled' : ''}>Create account</button></div></form>
-      ${authMsg ? `<p class="hint warn">${esc(authMsg)}</p>` : ''}`;
-  return drHead('Settings', 'Life OS') + `
-  <div class="sec"><h4>Account &amp; sync</h4>${acct}</div>
-  <div class="sec"><h4>You</h4><label class="fl">Your name<input data-in="set-f" data-f="name" value="${esc(st.name)}" placeholder="Wanderer" autocomplete="off"></label></div>
-  <div class="sec"><h4>Daily targets</h4><div class="frow">
-    <label class="fl sm">Water (ml)<input type="number" min="250" step="250" data-ch="set-num" data-f="waterGoal" value="${st.waterGoal}"></label>
-    <label class="fl sm">Sleep (h)<input type="number" min="4" max="12" step="0.5" data-ch="set-num" data-f="sleepGoal" value="${st.sleepGoal}"></label>
-    <label class="fl sm">Steps<input type="number" min="1000" step="500" data-ch="set-num" data-f="stepsGoal" value="${st.stepsGoal}"></label></div></div>
-  <div class="sec"><h4>Money</h4><div class="frow"><label class="fl sm">Currency<input data-in="set-f" data-f="currency" value="${esc(st.currency)}" maxlength="4" autocomplete="off"></label></div></div>
-  ${DEMO ? '' : `<div class="sec"><h4>Your data</h4>
-    <p class="hint">Everything lives on this device${u ? ' and in your private sync row' : ''}. Export a copy any time — the file also imports the old Life OS dashboard export.</p>
-    <div class="dr-foot left"><button class="btn" data-act="export">Export (JSON)</button><label class="btn">Import…<input type="file" accept="application/json,.json" data-ch="import" hidden></label><button class="btn danger" data-act="reset-local">Erase this device</button></div></div>`}
-  <div class="sec"><h4>Install</h4><p class="hint"><b>Windows:</b> install Life OS from the GitHub Releases page (see GUIDE.md), or in Edge/Chrome use the install icon in the address bar.<br><b>Android:</b> Chrome → ⋮ → Install app. <b>iPhone:</b> Safari → Share → Add to Home Screen.</p></div>
-  <div class="sec"><h4>Keyboard</h4><p class="hint"><b>1–8</b> switch tabs · <b>N</b> new task · <b>Space</b> start/pause on Focus · <b>Esc</b> close</p></div>
-  <p class="hint ver">Version ${esc(document.querySelector('meta[name=lo-version]').content)}</p>`;
+
+/* ---------- controls ---------- */
+const opt = (t, hint, ctl, cls = '') => `<div class="opt ${cls}"><div><b>${t}</b>${hint ? `<small>${hint}</small>` : ''}</div><div class="octl">${ctl}</div></div>`;
+const pick = (f, list) => `<div class="segs">${list.map(([v, l]) => `<button class="seg ${String(SET()[f]) === String(v) ? 'on' : ''}" data-act="pref" data-f="${f}" data-v="${v}">${l}</button>`).join('')}</div>`;
+const sw = (on, attrs, label) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" ${attrs}><i></i></button>`;
+const tog = (f, label) => sw(SET()[f], `data-act="pref-t" data-f="${f}"`, label);
+const chips = (f, list) => `<div class="tags">${list.map(([v, l]) => `<button class="tg ${SET()[f].includes(v) ? 'on' : ''}" data-act="pref-l" data-f="${f}" data-v="${v}">${l}</button>`).join('')}</div>`;
+const numIn = (f, attrs) => `<input class="nin" type="number" ${attrs} data-ch="set-num" data-f="${f}" value="${SET()[f]}">`;
+ACT.pref = el => { const v = el.dataset.v; setSet({ [el.dataset.f]: /^\d+$/.test(v) ? +v : v }); };
+ACT['pref-t'] = el => { setSet({ [el.dataset.f]: SET()[el.dataset.f] ? 0 : 1 }); };
+ACT['pref-l'] = el => { const f = el.dataset.f, v = el.dataset.v, a = SET()[f]; setSet({ [f]: a.includes(v) ? a.filter(x => x !== v) : [...a, v] }); };
+ACT['tab-vis'] = el => { setSet({ tabs: tabList().map(([i, on]) => i === el.dataset.v ? [i, on ? 0 : 1] : [i, on]) }); };
+ACT['tab-move'] = el => { const l = tabList(), i = l.findIndex(t => t[0] === el.dataset.v), j = i + (+el.dataset.d); if (j < 0 || j >= l.length) return false; [l[i], l[j]] = [l[j], l[i]]; setSet({ tabs: l }); };
+DROP.tabs = (id, to) => { if (id === to) return; const l = tabList(), a = l.findIndex(t => t[0] === id), b = l.findIndex(t => t[0] === to), [x] = l.splice(a, 1); l.splice(b, 0, x); setSet({ tabs: l }); };
+ACT['look-reset'] = () => { const f = {}; ['theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'motion', 'intro'].forEach(k => { f[k] = DEF_SET[k]; }); setSet(f); toast('Look is back to the original'); };
+INPUT['ft-name'] = el => later('ft' + el.dataset.id, () => { const v = el.value.trim().slice(0, 24); if (v) setSet({ ftypes: ftypes().map(t => t.id === el.dataset.id ? { ...t, n: v } : t) }); });
+ACT['ft-del'] = el => {
+  const id = el.dataset.id, t = typeOf(id), n = all('sess').filter(x => x.cat === id).length;
+  if (ftypes().length < 2) { toast('Keep at least one type'); return false; }
+  if (n && !confirm(`Remove “${t.n}”? Its ${n} blocks stay, without a type.`)) return false;
+  setSet({ ftypes: ftypes().filter(x => x.id !== id) }); if (T.cat === id) { T.cat = ''; saveL(); }
+};
+ACT['ft-up'] = el => { const l = [...ftypes()], i = l.findIndex(t => t.id === el.dataset.id); if (i < 1) return false; [l[i], l[i - 1]] = [l[i - 1], l[i]]; setSet({ ftypes: l }); };
+FORM['ft-add'] = f => { const v = f.querySelector('input').value.trim().slice(0, 24); if (!v) return false; if (ftypes().length >= 8) { toast('Eight types is the limit. Fewer is easier to use.'); return false; } setSet({ ftypes: [...ftypes(), { id: uid(), n: v }] }); };
+CHANGE['set-lens'] = el => { const l = [...new Set(el.value.split(/[^\d]+/).map(Number).filter(n => n >= 1 && n <= 240))].slice(0, 4); if (!l.length) { toast('Write minutes, like 25, 50, 90'); return; } setSet({ lens: l }); };
+CHANGE['set-tags'] = el => { const l = [...new Set(el.value.split(',').map(s => s.trim().toLowerCase().replace(/^#/, '').slice(0, 18)).filter(Boolean))].slice(0, 18); if (l.length) setSet({ jtags: l }); };
+
+/* ---------- sections ---------- */
+const SEC = {
+  tabs: () => `<h3>Tabs</h3><p class="hint">Show only what you use. Drag a row (or use the arrows) to change the order. Hidden tabs keep all their data.</p>
+    <div class="tablist">${tabList().map(([id, on], i, l) => `<div class="tabrow ${on ? '' : 'off'}" data-drag="tabs" data-id="${id}" data-drop="tabs" data-to="${id}"><span class="grip"></span><b>${TABN[id]}</b><small>${TABD[id]}</small>
+      <button class="ic" data-act="tab-move" data-v="${id}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="ic" data-act="tab-move" data-v="${id}" data-d="1" ${i < l.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>
+      ${id === 'today' ? '<span class="always">always on</span>' : sw(on, `data-act="tab-vis" data-v="${id}"`, 'Show ' + TABN[id])}</div>`).join('')}</div>
+    ${opt('Open the app on', '', `<select class="nin" data-ch="pref-s" data-f="start"><option value="last" ${SET().start === 'last' ? 'selected' : ''}>Where I left off</option>${visTabs().map(([id, n]) => `<option value="${id}" ${SET().start === id ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
+    ${opt('Demo switch in the top bar', 'Turn it off when you no longer need it. You can still start the demo under Your data.', tog('demoBtn', 'Demo switch'))}`,
+  look: () => `<h3>Look</h3>
+    ${opt('Theme', '', pick('theme', [['black', 'Black'], ['graphite', 'Graphite'], ['midnight', 'Midnight'], ['warm', 'Warm']]))}
+    ${opt('Highlight', 'Buttons, progress and the open tab', `<div class="swatches">${Object.entries(ACCS).map(([v, c]) => `<button class="swc ${SET().acc === v ? 'on' : ''}" style="--c:${c}" data-act="pref" data-f="acc" data-v="${v}" aria-label="${v}" title="${v[0].toUpperCase() + v.slice(1)}"></button>`).join('')}</div>`)}
+    ${opt('Background', '', pick('bg', [['drift', 'Drift'], ['warp', 'Fly'], ['web', 'Constellations'], ['still', 'Still'], ['none', 'Plain']]))}
+    ${opt('Cards', '', pick('cards', [['glass', 'Glass'], ['solid', 'Solid'], ['line', 'Outline']]))}
+    ${opt('Corners', '', pick('rad', [['round', 'Round'], ['soft', 'Soft'], ['sharp', 'Sharp']]))}
+    ${opt('Heading font', '', pick('font', [['grotesk', 'Grotesk'], ['inter', 'Inter'], ['serif', 'Serif'], ['mono', 'Mono']]))}
+    ${opt('Size', 'Large needs a big window, or it stays normal', pick('size', [[90, 'Small'], [100, 'Normal'], [110, 'Large']]))}
+    ${opt('Animations', 'Calm keeps only short fades', pick('motion', [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']]))}
+    ${opt('Start animation', '', `<button class="pill" data-act="intro-play">Play</button>${tog('intro', 'Start animation')}`)}
+    <button class="link" data-act="look-reset">Back to the original look</button>`,
+  today: () => `<h3>Today</h3><p class="hint">Your day always stays in the middle.</p>
+    ${opt('Cards around it', '', chips('home', [['tasks', 'Tasks'], ['dl', 'Deadlines'], ['focus', 'Focus']]))}
+    ${opt('Boxes in the top right', 'Click one in the header to jump to it', chips('tiles', [['tasks', 'Tasks today'], ['focus', 'Focus today'], ['next', 'Next up'], ['due', 'Due soon'], ['habits', 'Habits'], ['water', 'Water'], ['money', 'Balance'], ['streak', 'Journal streak']]))}
+    ${opt('Your name', 'You can also click it in the header', `<input class="nin wide" data-in="set-f" data-f="name" value="${esc(SET().name)}" placeholder="Wanderer" autocomplete="off">`)}`,
+  focus: () => `<h3>Focus</h3><div class="opt col"><div><b>Types of work</b><small>What you want to see on the timeline. Rename freely, old blocks follow.</small></div>
+    <div class="ftl">${ftypes().map((t, i) => `<div class="ftr"><i class="tdot" style="--c:${tint(i)}"></i><input data-in="ft-name" data-id="${t.id}" value="${esc(t.n)}" autocomplete="off" aria-label="Type name"><button class="ic" data-act="ft-up" data-id="${t.id}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="ic" data-act="ft-del" data-id="${t.id}" aria-label="Remove">×</button></div>`).join('')}
+    <form class="adder" data-form="ft-add"><input placeholder="New type…" autocomplete="off" aria-label="New type"><button class="plus" aria-label="Add type">+</button></form></div></div>
+    ${opt('Type colours', '', pick('ftint', [['quiet', 'Quiet greys'], ['colour', 'Soft colours']]))}
+    ${opt('Daily goal', 'Minutes. 0 turns it off.', numIn('focusGoal', 'min="0" max="960" step="15"'))}
+    ${opt('Timer lengths', 'Up to four, in minutes', `<input class="nin wide" data-ch="set-lens" value="${SET().lens.join(', ')}" autocomplete="off">`)}
+    ${opt('Break length', 'Minutes', numIn('breakMin', 'min="1" max="60"'))}
+    ${opt('Start the break by itself', 'After a finished timer', tog('autoBreak', 'Automatic break'))}
+    ${opt('Sound when a timer ends', '', tog('sound', 'Sound'))}`,
+  log: () => `<h3>Body &amp; Journal</h3>
+    ${opt('Body cards', '', chips('insts', [['water', 'Water'], ['sleep', 'Sleep'], ['steps', 'Steps'], ['weight', 'Weight'], ['energy', 'Energy']]))}
+    ${opt('Water goal', 'ml a day', numIn('waterGoal', 'min="250" step="250"'))}${opt('Sleep goal', 'Hours', numIn('sleepGoal', 'min="4" max="12" step="0.5"'))}${opt('Steps goal', 'A day', numIn('stepsGoal', 'min="1000" step="500"'))}
+    ${opt('Question of the day', 'Shown above your journal line', tog('prompts', 'Question of the day'))}
+    <div class="opt col"><div><b>Journal tags</b><small>Separate them with commas</small></div><textarea class="nin area" rows="2" data-ch="set-tags" aria-label="Journal tags">${esc(SET().jtags.join(', '))}</textarea></div>
+    ${opt('Currency', 'For the Money tab', `<input class="nin" data-in="set-f" data-f="currency" value="${esc(SET().currency)}" maxlength="4" autocomplete="off">`)}`,
+  account: () => {
+    const u = Sync.user;
+    return `<h3>Account &amp; sync</h3>` + (DEMO ? `<p class="hint">Demo mode is on, so nothing here is saved or synced. Your own data is untouched.</p><div class="dr-foot left"><button class="btn primary" data-act="demo-toggle">Turn demo off</button></div>`
+      : !CFG.supabaseUrl ? `<p class="hint">Sync is not configured in config.js.</p>` : !Sync.client ? `<p class="hint">Connecting to the sync server… (you may be offline)</p>`
+      : u ? `<div class="acct"><b>${esc(u.email)}</b><small>${{ synced: 'Everything is synced', syncing: 'Syncing…', pending: 'Saving…', offline: 'Offline, will sync when you are back online', error: 'Sync problem: ' + esc(Sync.err) }[Sync.status] || ''}</small></div><div class="dr-foot left"><button class="btn" data-act="sync-now">Sync now</button><button class="btn ghost" data-act="sign-out">Sign out</button></div>`
+      : `<p class="hint">Sign in with the account you use for Listo. Your data and settings then follow you between this computer and your phone.</p>
+        <form class="authf" data-form="sign-in"><input id="aEmail" type="email" placeholder="Email" autocomplete="email" required><input id="aPass" type="password" placeholder="Password" autocomplete="current-password" required minlength="6">
+        <div class="frow"><button class="btn primary" ${authBusy ? 'disabled' : ''}>Sign in</button><button type="button" class="btn ghost" data-act="sign-up" ${authBusy ? 'disabled' : ''}>Create account</button></div></form>${authMsg ? `<p class="hint warn">${esc(authMsg)}</p>` : ''}`);
+  },
+  data: () => `<h3>Your data</h3>${DEMO ? '<p class="hint">Demo mode is on. Your own data is safe and comes back when you turn it off.</p>' : opt('Export', 'One file with everything in it', '<button class="btn" data-act="export">Export</button>') + opt('Import', 'Merges a file with what you have', '<label class="btn">Choose file…<input type="file" accept="application/json,.json" data-ch="import" hidden></label>')}
+    ${opt('Demo mode', 'Nine months of sample data. Nothing you do there is saved.', sw(DEMO, 'data-act="demo-toggle"', 'Demo mode'))}
+    ${DEMO ? '' : opt('Erase this device', 'Export first if you are not sure', '<button class="btn danger" data-act="reset-local">Erase…</button>')}
+    ${opt('Version', esc(document.querySelector('meta[name=lo-version]').content), '')}`,
+  guide: () => `<h3>How to use Life OS</h3>${opt('Guided tour', 'Two minutes, right in the app', '<button class="btn primary" data-act="tour">Start the tour</button>')}
+    <div class="guide">${GUIDE.map(([t, l]) => `<div><h4>${t}</h4><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('')}</div>`,
+};
+CHANGE['pref-s'] = el => { setSet({ [el.dataset.f]: el.value }); };
+VIEWS.settings = {
+  html() {
+    const s = SEC[L.setSec] ? L.setSec : 'tabs';
+    return `<div class="set-page"><aside class="card tnav"><div class="ch"><h2>Settings</h2></div>${SECS.map(([v, l]) => `<button class="nv ${s === v ? 'on' : ''}" data-act="set-sec" data-v="${v}"><span>${l}</span></button>`).join('')}<button class="nv back" data-act="settings-open"><span>← Back to the app</span></button></aside>
+      <section class="card set-main"><div class="list s-${s}" data-scroll="set-${s}">${SEC[s]()}</div></section></div>`;
+  }
 };
 INPUT['set-f'] = el => { later('set' + el.dataset.f, () => setSet({ [el.dataset.f]: el.value.trim().slice(0, 40) })); };
-CHANGE['set-num'] = el => { const v = parseFloat(el.value); if (!(v > 0)) return false; setSet({ [el.dataset.f]: v }); };
+CHANGE['set-num'] = el => { const v = parseFloat(el.value); if (!(v >= 0) || (v === 0 && el.dataset.f !== 'focusGoal')) return false; setSet({ [el.dataset.f]: el.max ? Math.min(+el.max, v) : v }); };
 FORM['sign-in'] = f => {
   const e = $('#aEmail', f).value.trim(), p = $('#aPass', f).value;
-  authBusy = true; authMsg = ''; renderDrawer();
+  authBusy = true; authMsg = ''; setRefresh();
   Sync.signIn(e, p).then(() => { authMsg = ''; toast('Signed in — syncing'); })
     .catch(err => { authMsg = /invalid/i.test(err.message) ? 'Wrong email or password.' : /confirm/i.test(err.message) ? 'Confirm your email first (check your inbox).' : err.message; })
-    .finally(() => { authBusy = false; renderDrawer(); });
+    .finally(() => { authBusy = false; setRefresh(); });
   return false;
 };
 ACT['sign-up'] = () => {
   const e = $('#aEmail').value.trim(), p = $('#aPass').value;
   if (!e || p.length < 6) { authMsg = 'Enter an email and a password of at least 6 characters.'; return; }
-  authBusy = true; authMsg = ''; renderDrawer();
+  authBusy = true; authMsg = ''; setRefresh();
   Sync.signUp(e, p).then(d => { authMsg = d && d.session ? '' : 'Account created — confirm it from the email, then sign in.'; })
     .catch(err => { authMsg = err.message; })
-    .finally(() => { authBusy = false; renderDrawer(); });
+    .finally(() => { authBusy = false; setRefresh(); });
   return false;
 };
 ACT['sign-out'] = () => { if (!confirm('Sign out? Your data stays on this device.')) return false; Sync.signOut(); return false; };

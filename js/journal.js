@@ -6,9 +6,11 @@
 const MOODS = ['Awful', 'Low', 'Okay', 'Good', 'Great'];
 const MOON_F = [0, 0.22, 0.5, 0.78, 1];
 const ENERGY = ['Drained', 'Low', 'Okay', 'Good', 'Charged'];
-const JTAGS = ['study', 'work', 'sport', 'friends', 'family', 'rest', 'creative', 'outside', 'sick', 'travel', 'love', 'stress'];
-const PROMPTS = ['What made today worth remembering?', 'One thing you learned today?', 'What are you grateful for today?', 'What drained you, what charged you?', 'If today had a title, what would it be?', 'What did you do that future you will thank you for?', 'What surprised you today?'];
-const promptFor = k => PROMPTS[Math.abs(Math.floor(parseKey(k) / 864e5)) % PROMPTS.length];
+const PROMPTS = ['What made today worth remembering?', 'One thing you learned today?', 'What are you grateful for today?', 'What drained you, what charged you?', 'If today had a title, what would it be?', 'What did you do that future you will thank you for?', 'What surprised you today?', 'Who made today better?', 'What would you do differently?', 'What are you looking forward to?', 'What felt easy today?', 'What did you finally do?', 'What is on your mind right now?'];
+const promptFor = k => PROMPTS[Math.abs(Math.floor(parseKey(k) / 864e5) + (L.jShift || 0)) % PROMPTS.length];
+ACT['j-shift'] = () => { L.jShift = (L.jShift || 0) + 1; saveL(); };
+INPUT['j-search'] = el => { L.jq = el.value; saveL(); render(false); };
+ACT['j-edit'] = el => { L.jDay = el.dataset.k; saveL(); go('journal'); return false; };
 
 // a moon lit by fraction f (0 = new, 1 = full), waxing from the right
 function moon(f, s = 44) {
@@ -78,6 +80,7 @@ VIEWS.journal = {
     const lines = days.filter(x => x.line && x.line.trim()).sort((a, b) => b.date.localeCompare(a.date));
     const md = k.slice(5), otd = lines.filter(x => x.date !== k && (x.date.slice(5) === md || (x.date.slice(8) === k.slice(8) && diffDays(x.date, k) <= -28)));
     const entry = x => `<button class="jentry" data-act="open-day" data-k="${x.date}"><span class="jd">${x.mood != null ? moon(MOON_F[x.mood], 16) : ''}${fmtDate(x.date)}</span><span class="jt">${esc(x.line)}</span></button>`;
+    const jq = (L.jq || '').trim().toLowerCase();
     const prev = byDate[addDays(k, -1)], streak = checkStreak();
     const lineLen = (d.line || '').length;
     return `<div class="journal-page">
@@ -86,11 +89,11 @@ VIEWS.journal = {
         <div class="ch"><h2>${k === today() ? 'Today' : fmtDate(k)}</h2>
           <div class="daynav">${streak > 1 && k === today() ? `<span class="meta">${streak}-day streak</span>` : ''}<button class="ic" data-act="j-day" data-v="-1" aria-label="Previous day">‹</button>${k !== today() ? '<button class="ic" data-act="j-day" data-v="0">Today</button>' : ''}<button class="ic" data-act="j-day" data-v="1" ${k >= today() ? 'disabled' : ''} aria-label="Next day">›</button></div></div>
         <div class="moons">${[0, 1, 2, 3, 4].map(i => moodBtn(i, d.mood, k)).join('')}</div>
-        <label class="jprompt" for="jLine">${esc(promptFor(k))}</label>
+        ${SET().prompts ? `<div class="jpr"><label class="jprompt" for="jLine">${esc(promptFor(k))}</label><button class="ic" data-act="j-shift" title="Another question" aria-label="Another question">↻</button></div>` : ''}
         <textarea id="jLine" class="jwrite" data-in="j-line" data-k="${k}" rows="2" maxlength="280" placeholder="One honest sentence is enough.">${esc(d.line || '')}</textarea>
         <div class="jmeta"><span class="saved">${d.line ? 'saved' : ''}</span><span class="jcount">${lineLen}/280</span></div>
         <div class="jrow"><span class="jlab">Energy</span>${charge(k, 'energy', d.energy, ENERGY)}</div>
-        <div class="jrow top"><span class="jlab">About</span><div class="tags">${JTAGS.map(t => `<button class="tg ${(d.tags || []).includes(t) ? 'on' : ''}" data-act="j-tag" data-k="${k}" data-v="${t}">${t}</button>`).join('')}</div></div>
+        <div class="jrow top"><span class="jlab">About</span><div class="tags">${[...new Set([...SET().jtags, ...(d.tags || [])])].map(t => `<button class="tg ${(d.tags || []).includes(t) ? 'on' : ''}" data-act="j-tag" data-k="${k}" data-v="${t}">${t}</button>`).join('')}</div></div>
         ${prev && prev.line ? `<button class="jprev" data-act="open-day" data-k="${prev.date}"><span>${k === today() ? 'Yesterday' : 'Day before'}</span><i>${esc(prev.line)}</i></button>` : ''}
       </section>
       <section class="card j-trend">
@@ -109,10 +112,10 @@ VIEWS.journal = {
         <div class="ylegend">${MOODS.map((m, i) => `<span><i class="m${i}"></i>${m}</span>`).join('')}<span><i class="ln"></i>line only</span></div>
       </section>
       <section class="card j-lines">
-        <div class="ch"><h2>Your lines</h2><span class="meta">${plural(lines.length, 'entry', 'entries')}</span></div>
+        <div class="ch"><h2>Your lines</h2><input class="search" id="jSearch" data-in="j-search" value="${esc(L.jq || '')}" placeholder="Search ${plural(lines.length, 'entry', 'entries')}…" autocomplete="off"></div>
         <div class="list" data-scroll="jlines">
-          ${otd.length ? `<div class="gl">On this day</div>${otd.slice(0, 3).map(entry).join('')}<div class="gl">All entries</div>` : ''}
-          ${lines.slice(0, 150).map(entry).join('') || empty('Your one-liners collect here, day after day.')}
+          ${otd.length && !jq ? `<div class="gl">On this day</div>${otd.slice(0, 3).map(entry).join('')}<div class="gl">All entries</div>` : ''}
+          ${lines.filter(x => !jq || x.line.toLowerCase().includes(jq) || (x.tags || []).some(t => t.includes(jq))).slice(0, 150).map(entry).join('') || empty(jq ? 'Nothing found.' : 'Your one-liners collect here, day after day.')}
         </div>
       </section>
     </div>

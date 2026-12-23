@@ -4,6 +4,26 @@
    tx:  { date, amt(>0), kind: out|in|adj(signed amt), cat, note }
    cat: { n, limit(monthly), order }
    ========================================================================== */
+// monthly repeats: { amt, kind, cat, note, day, since(YYYY-MM) } -> one transaction a month.
+// ids are fixed per month, so two devices never create it twice and a deleted one stays deleted
+function autoTx() {
+  const k = today(), m0 = monthKey(k); let n = 0;
+  all('sub').forEach(s => { for (let i = -2; i <= 0; i++) {
+    const m = shiftMonth(m0, i), [y, mo] = m.split('-').map(Number), date = `${m}-${pad(Math.min(s.day, daysInMonth(y, mo - 1)))}`, id = `auto:${s.id}:${m}`;
+    if (m <= s.since || date > k || S.recs[id]) continue;
+    put({ id, type: 'tx', date, amt: s.amt, kind: s.kind, cat: s.cat, note: s.note, sub: s.id, created: parseKey(date).getTime() }); n++;
+  } });
+  return n;
+}
+ACT['tx-rep'] = el => {
+  const t = R(el.dataset.id); if (!t) return false;
+  if (t.sub && R(t.sub)) { remove(t.sub); toast('It will not repeat any more'); return; }
+  const s = add('sub', { amt: t.amt, kind: t.kind, cat: t.cat, note: t.note || '', day: +t.date.slice(8), since: monthKey(t.date) });
+  upd(t.id, { sub: s.id }); autoTx(); toast(`Repeats on day ${s.day} of every month`);
+};
+// the category you used last time for the same note
+function catFor(note) { const q = note.trim().toLowerCase(), x = txs().filter(t => t.kind === 'out' && (t.note || '').toLowerCase() === q).sort((a, b) => b.date.localeCompare(a.date))[0], c = cats(); return x ? x.cat : (c.find(z => z.n.toLowerCase() === q) || c[0] || { n: 'Other' }).n; }
+INPUT['tx-guess'] = el => { if (!txs().some(t => t.kind === 'out' && (t.note || '').toLowerCase() === el.value.trim().toLowerCase())) return; const c = catFor(el.value), r = $$('input[name=txc]').find(i => i.value === c); if (r) r.checked = true; };
 const cur = () => SET().currency || 'PLN';
 const cats = () => all('cat').sort((a, b) => (a.order || 0) - (b.order || 0) || (a.created || 0) - (b.created || 0));
 const txs = () => all('tx');
@@ -48,7 +68,7 @@ DRAWERS.tx = id => {
   </div>
   ${t.kind === 'out' ? `<label class="fl">Category<select data-ch="tx-f" data-f="cat" data-id="${t.id}">${cats().map(c => `<option ${c.n === t.cat ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}${cats().some(c => c.n === t.cat) ? '' : `<option selected>${esc(t.cat)}</option>`}</select></label>` : ''}
   <label class="fl">Note<input data-in="tx-note" data-id="${t.id}" value="${esc(t.note || '')}" autocomplete="off"></label>
-  <div class="dr-foot"><button class="btn danger" data-act="tx-del" data-id="${t.id}">Delete</button></div>`;
+  <div class="dr-foot">${t.kind === 'adj' ? '' : `<button class="btn ${t.sub && R(t.sub) ? 'primary' : ''}" data-act="tx-rep" data-id="${t.id}">${t.sub && R(t.sub) ? '↻ Repeats monthly · stop' : 'Repeat every month'}</button>`}<button class="btn danger" data-act="tx-del" data-id="${t.id}">Delete</button></div>`;
 };
 // balance: type what your account really shows, an adjustment makes up the difference
 FORM['bal-set'] = f => {
@@ -103,12 +123,13 @@ VIEWS.money = {
     const daily = [...Array(nd)].map((_, i) => list.filter(t => t.kind === 'out' && t.date === `${m}-${pad(i + 1)}`).reduce((a, t) => a + t.amt, 0));
     const dayNow = isNow ? new Date().getDate() : nd, avgDay = out / Math.max(1, dayNow);
     const projected = isNow ? avgDay * nd : out;
+    const pm = shiftMonth(m, -1), prevOut = monthTx(pm).filter(t => t.kind === 'out' && (!isNow || +t.date.slice(8) <= dayNow)).reduce((a, t) => a + t.amt, 0);
     const kind = L.mKind === 'in' ? 'in' : 'out';
     const q = (L.txq || '').toLowerCase();
     const shown = list.filter(t => !q || ((t.note || '') + ' ' + t.cat + ' ' + t.amt).toLowerCase().includes(q)).sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
     const byDay = {}; shown.forEach(t => { (byDay[t.date] = byDay[t.date] || []).push(t); });
     const txHtml = Object.keys(byDay).sort().reverse().map(d => `<div class="grp"><div class="gl">${relDay(d)}</div>${byDay[d].map(t =>
-      `<button class="row txr ${t.kind}" data-act="tx-open" data-id="${t.id}"><span class="t">${esc(t.note || t.cat)}<small>${esc(t.note ? t.cat : t.kind === 'in' ? 'Income' : '')}</small></span><b>${t.kind === 'in' ? '+' : t.kind === 'adj' ? (t.amt >= 0 ? '+' : '−') : '−'}${dec(Math.abs(t.amt))}</b></button>`).join('')}</div>`).join('')
+      `<button class="row txr ${t.kind}" data-act="tx-open" data-id="${t.id}"><span class="t">${esc(t.note || t.cat)}${t.sub && R(t.sub) ? ' <em class="inl">↻</em>' : ''}<small>${esc(t.note ? t.cat : t.kind === 'in' ? 'Income' : '')}</small></span><b>${t.kind === 'in' ? '+' : t.kind === 'adj' ? (t.amt >= 0 ? '+' : '−') : '−'}${dec(Math.abs(t.amt))}</b></button>`).join('')}</div>`).join('')
       || empty(q ? 'Nothing matches.' : `No transactions in ${monthName(m)}.`);
     const bal = balance();
     return `<div class="money-page">
@@ -117,7 +138,7 @@ VIEWS.money = {
         <div class="kpis">
           <div class="kpi bal">${L.balEdit ? `<form data-form="bal-set" class="balf"><span>Current balance</span><input id="balIn" type="text" inputmode="decimal" value="${dec(bal)}" autofocus><button class="btn primary">Save</button></form>` : `<button data-act="bal-edit" class="kb"><span>Balance · tap to correct</span><b>${fmtM(bal)} <small>${esc(c)}</small></b></button>`}</div>
           <div class="kpi"><span>Income</span><b>+${dec(inc)}</b></div>
-          <div class="kpi"><span>Spent</span><b>${dec(out)}</b></div>
+          <div class="kpi"><span>Spent</span><b>${dec(out)}</b>${prevOut ? `<small>${dec(Math.abs(out - prevOut), 0)} ${out > prevOut ? 'more' : 'less'} than ${MON3[+pm.slice(5) - 1]}${isNow ? ' by now' : ''}</small>` : ''}</div>
           <div class="kpi"><span>Net</span><b class="${inc - out < 0 ? 'neg' : ''}">${fmtM(inc - out)}</b></div>
           <div class="kpi"><span>${isNow ? 'Budget left' : 'Budget result'}</span><b class="${lim - out < 0 ? 'neg' : ''}">${fmtM(lim - out)}</b><small>${isNow && out ? `on pace for ${dec(projected, 0)}` : `of ${dec(lim, 0)}`}</small></div>
         </div>
@@ -127,7 +148,7 @@ VIEWS.money = {
         <form class="txform" data-form="tx-add">
           <div class="amt"><input id="txAmt" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Amount"><em>${esc(c)}</em></div>
           ${kind === 'out' ? `<div class="catpick">${cs.map((x, i) => `<label><input type="radio" name="txc" ${(cs.some(z => z.n === L.txCat) ? x.n === L.txCat : i === 0) ? 'checked' : ''} value="${esc(x.n)}"><span>${esc(x.n)}</span></label>`).join('')}</div>` : ''}
-          <input id="txNote" placeholder="${kind === 'out' ? 'What was it? (optional)' : 'From? e.g. scholarship'}" autocomplete="off">
+          <datalist id="txNotes">${kind === 'out' ? [...new Set(txs().filter(t => t.kind === 'out' && t.note).sort((a, b) => b.date.localeCompare(a.date)).map(t => t.note))].slice(0, 25).map(n => `<option value="${esc(n)}">`).join('') : ''}</datalist><input id="txNote" list="txNotes" data-in="tx-guess" placeholder="${kind === 'out' ? 'What was it? (optional)' : 'From? e.g. scholarship'}" autocomplete="off">
           <div class="frow"><input id="txDate" type="date" value="${today()}" aria-label="Date"><button class="btn primary">${kind === 'out' ? 'Add expense' : 'Add income'}</button></div>
         </form>
       </section>

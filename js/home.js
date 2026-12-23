@@ -40,6 +40,7 @@ function parsePlan(v) {
   if (!n) return 'Name the block, e.g. 14:00–15:30 Gym';
   return { s: pad(h1) + ':' + pad(m1), e, n, rep };
 }
+ACT['plan-copy'] = () => { const k = today(), l = planFor(addDays(k, -7)).filter(p => p.rep === 'once'); l.forEach(p => add('plan', { n: p.n, s: p.s, e: p.e, rep: 'once', date: k, skip: [] })); toast(plural(l.length, 'block') + ' copied'); };
 FORM['plan-add'] = f => {
   const i = f.querySelector('input'), p = parsePlan(i.value.trim());
   if (typeof p === 'string') { if (i.value.trim()) toast(p); return false; }
@@ -80,6 +81,8 @@ function arc(r, m1, m2) {
   return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
 }
 let hoverEv = null;
+// where on the ring is the pointer? (quarter hours)
+function dialMin(el, e) { const r = el.getBoundingClientRect(), a = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) + Math.PI / 2; return Math.round(((a + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 96) % 96 * 15; }
 function dialSVG(k) {
   const nm = nowMin(), isToday = k === today(), blocks = blocksFor(k), R1 = 154;
   let s = `<g class="spin rev"><circle class="orb" cx="200" cy="200" r="203"/><circle class="sat" cx="403" cy="200" r="2.6"/></g>
@@ -97,13 +100,10 @@ function dialSVG(k) {
   // what really happened: focus sessions on the inner ring
   s += `<circle class="track" cx="200" cy="200" r="136" stroke-width="6"/>`;
   sessOn(k).forEach(x => {
-    const a = new Date(x.start), m1 = a.getHours() * 60 + a.getMinutes(), m2 = Math.min(1439, m1 + Math.max(4, x.min));
-    s += `<path class="fs" d="${arc(136, m1, m2)}" stroke-width="6"><title>${esc(`Focus ${dur(x.min)}${x.label ? ' · ' + x.label : ''}`)}</title></path>`;
+    const ty = typeOf(x.cat);
+    segsOf(x).forEach(g => { const [m1, m2] = span(g, k); s += `<path class="fs" style="stroke:${ty.c}" data-act="sess-open" data-id="${x.id}" data-s="${g[0]}" d="${arc(136, m1, Math.min(1439, Math.max(m1 + 4, m2)))}" stroke-width="6"><title>${esc(`${hm(x.start)}–${hm(endOf(x))} ${ty.n}${x.label ? ' · ' + x.label : ''}`)}</title></path>`; });
   });
-  if (isToday && T.run && T.m !== 5 && T.started && keyOf(T.started) === k) {
-    const a = new Date(T.started), m1 = a.getHours() * 60 + a.getMinutes();
-    s += `<path class="fs live" d="${arc(136, m1, Math.max(m1 + 3, nm))}" stroke-width="6"/>`;
-  }
+  if (isToday) liveSegs().filter(g => keyOf(g[0]) === k).forEach(g => { const [m1, m2] = span(g, k); s += `<path class="fs live" d="${arc(136, m1, Math.max(m1 + 3, m2))}" stroke-width="6"/>`; });
   s += `<circle class="track" cx="200" cy="200" r="124" stroke-width="2"/>`;
   if (isToday && nm > 1) s += `<path class="prog" d="${arc(124, 0, nm)}" stroke-width="2"/>`;
   if (isToday) {
@@ -139,11 +139,11 @@ function orbitCard() {
   const list = blocks.map(e => {
     const st = nm >= e.b || e.done ? 'past' : nm >= e.a ? 'now' : '';
     return `<button class="blk ${st} ${e.kind === 'task' ? 'tk' : ''}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}"><b>${e.s}–${e.e}${e.rep && e.rep !== 'once' ? ' <i title="Repeats">↻</i>' : ''}${e.kind === 'task' ? ` <i>${e.done ? '✓ task' : 'task'}</i>` : ''}</b><span>${esc(e.n)}</span></button>`;
-  }).join('') || empty('No plan yet — add the first block below.');
+  }).join('') || `<div class="empty">No plan yet. Add the first block below${planFor(addDays(k, -7)).some(p => p.date === addDays(k, -7)) ? ' or' : '.'}</div>${planFor(addDays(k, -7)).some(p => p.date === addDays(k, -7) && p.rep === 'once') ? '<button class="btn" data-act="plan-copy">Copy the same day last week</button>' : ''}`;
   return `<section class="card h-orbit">
     <div class="ch"><h2>Your day</h2><span class="meta">${left ? plural(left, 'block') + ' left' : 'nothing left'} · ${dur(focusMin)} focused</span></div>
     <div class="orbit-body">
-      <div class="dial-wrap"><svg class="dial" id="dial" viewBox="0 0 400 400">${dialSVG(k)}</svg>
+      <div class="dial-wrap" data-drop="task-dial"><svg class="dial" id="dial" viewBox="0 0 400 400">${dialSVG(k)}</svg>
         <div class="dial-center"><div class="dc-time" id="dcTime">${pad(n.getHours())}:${pad(n.getMinutes())}</div><div class="dc-label" id="dcLabel">${esc(lab)}</div><div class="dc-sub" id="dcSub">${esc(sub)}</div></div>
       </div>
       <div class="plan-list" id="planList" data-scroll="plan">${list}</div>
@@ -221,21 +221,31 @@ function summaryTiles() {
   const soon = openDl().filter(d => diffDays(d.d) <= 3).length;
   const open = tasksDueToday().length;
   const cut = s => s.length > 24 ? s.slice(0, 23) + '…' : s;
-  return [
+  const hs = habits(), all4 = {
+    habits: () => ({ go: 'goals', l: 'Habits today', b: `${hs.filter(h => h.days && h.days[k]).length} of ${hs.length}` }),
+    water: () => ({ go: 'body', l: 'Water', b: num(DAY(k).water || 0) + ' ml' }),
+    money: () => ({ go: 'money', l: 'Balance', b: dec(balance(), 0) + ' ' + cur() }),
+    streak: () => ({ go: 'journal', l: 'Journal streak', b: plural(checkStreak(), 'day') }),
+    live: () => ({ go: 'focus', l: 'Working on', b: cut(T.label || typeOf(T.cat).n) }),
+  }, base = [
     { go: 'tasks', l: 'Tasks today', b: String(open), hot: tasksDueToday().some(isLate) },
     { go: 'focus', l: 'Focus today', b: dur(sessOn(k).reduce((a, x) => a + x.min, 0)) },
     { go: 'today', l: now ? 'Happening now' : 'Next up', b: now ? cut(now.n) : next ? `${next.s} · ${cut(next.n)}` : 'Day is clear' },
     { go: 'today', l: 'Due in 3 days', b: String(soon), hot: soon > 0 },
-  ];
+  ], ids = ['tasks', 'focus', 'next', 'due'];
+  const on = SET().tiles, out = on.map(t => ids.includes(t) ? base[ids.indexOf(t)] : all4[t] ? all4[t]() : null).filter(Boolean);
+  if (T.run && !T.brk) out.unshift(all4.live());
+  return out;
 }
 
 /* ---------- home ---------- */
 VIEWS.today = {
   html() {
-    return `<div class="home">
-      ${tasksCard()}
+    const h = SET().home, r = (h.includes('dl') ? deadlinesCard() : '') + (h.includes('focus') ? focusCard() : '');
+    return `<div class="home ${h.includes('tasks') ? '' : 'no-t'} ${r ? '' : 'no-r'} ${h.includes('dl') && h.includes('focus') ? '' : 'one-r'}">
+      ${h.includes('tasks') ? tasksCard() : ''}
       ${orbitCard()}
-      <div class="col-right">${deadlinesCard()}${focusCard()}</div>
+      ${r ? `<div class="col-right">${r}</div>` : ''}
     </div>`;
   },
   mount(v) {
