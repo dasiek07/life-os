@@ -54,7 +54,8 @@ let S = (() => { if (DEMO) return { v: 5, recs: {} }; try { const s = JSON.parse
 const L = (() => { let l; if (!DEMO) try { l = JSON.parse(localStorage.getItem(LKEY)); } catch (e) {} l = l || {}; if (!l.dev) l.dev = uid(); return l; })();
 let lsT, WIPE = false; // WIPE: the device is being erased, never write again
 const saveLNow = () => { clearTimeout(lsT); if (WIPE || DEMO) return; try { localStorage.setItem(LKEY, JSON.stringify(L)); } catch (e) {} };
-const saveL = () => { clearTimeout(lsT); lsT = setTimeout(saveLNow, 80); };
+let ver = 0; // goes up with every change, so a tab knows whether it is still up to date
+const saveL = quiet => { if (quiet !== true) ver++; clearTimeout(lsT); lsT = setTimeout(saveLNow, 80); };
 saveL();
 
 const R = id => { const r = S.recs[id]; return r && !r.del ? r : null; };
@@ -69,7 +70,7 @@ function index() {
 const all = type => (index().by[type] || []).slice();
 let stT;
 function persist() { clearTimeout(stT); if (WIPE || DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('This device is out of storage — export your data in Settings'); } }
-function touched() { idx = null; clearTimeout(stT); stT = setTimeout(persist, 150); if (typeof Sync !== 'undefined') Sync.dirty(); }
+function touched() { idx = null; ver++; clearTimeout(stT); stT = setTimeout(persist, 150); if (typeof Sync !== 'undefined') Sync.dirty(); }
 function put(rec) { const prev = S.recs[rec.id]; rec.u = Math.max(Date.now(), prev ? (prev.u || 0) + 1 : 0); S.recs[rec.id] = rec; touched(); return rec; }
 function add(type, f) { return put({ ...f, id: uid(), type, created: Date.now() }); }
 function upd(id, f) { const r = R(id); if (!r) return null; return put({ ...r, ...f }); }
@@ -86,8 +87,10 @@ function gc(s) { const lim = Date.now() - 120 * 864e5; for (const k in s.recs) {
 /* settings + day records */
 const DEF_SET = {
   name: '', waterGoal: 2000, sleepGoal: 8, stepsGoal: 8000, currency: 'PLN', opening: 0,
-  tabs: [['today', 1], ['tasks', 1], ['focus', 1], ['money', 1], ['journal', 1], ['vault', 1], ['goals', 0], ['body', 0]], start: 'last', demoBtn: 1,
+  tabs: [['today', 1], ['tasks', 1], ['focus', 1], ['goals', 1], ['journal', 1], ['vault', 1], ['money', 0], ['body', 0]], start: 'last', demoBtn: 1,
   theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', bgp: 100, motion: 'full', intro: 1,
+  accx: '#9fd8ff', bfont: 'inter', dens: 'normal', tabst: 'pill', head: 'full', trans: 'rise', stars: 100, bgs: 100, shoot: 1,
+  moodc: 'moon', yview: 'wheel', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1,
   home: ['tasks', 'dl', 'focus'], tiles: ['tasks', 'focus', 'next', 'due'],
   ftypes: [{ id: 'study', n: 'Study' }, { id: 'code', n: 'Coding' }, { id: 'build', n: 'Project' }, { id: 'read', n: 'Reading' }, { id: 'admin', n: 'Admin' }, { id: 'other', n: 'Other' }],
   ftint: 'quiet', focusGoal: 120, lens: [25, 50, 90], breakMin: 5, autoBreak: 0, sound: 1,
@@ -95,7 +98,8 @@ const DEF_SET = {
   jtags: ['study', 'work', 'sport', 'friends', 'family', 'rest', 'creative', 'outside', 'sick', 'travel', 'love', 'stress'],
 };
 // the demo keeps your tabs and look, everything else in it is made up
-const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts'];
+const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'moodc', 'yview', 'ringw', 'ringl', 'ringc', 'ringt', 'hstats', 'hcheck'];
+const OLD_TABS = '[["today",1],["tasks",1],["focus",1],["money",1],["journal",1],["vault",1],["goals",0],["body",0]]';
 if (DEMO) try { const r = JSON.parse(localStorage.getItem(KEY)).recs.settings || {}, f = {}; LOOK.forEach(k => { if (r[k] != null) f[k] = r[k]; }); S.recs.settings = { ...f, id: 'settings', type: 'set', u: 1 }; } catch (e) {}
 const SET = () => ({ ...DEF_SET, ...(R('settings') || {}) });
 function setSet(f) { put({ ...SET(), ...f, id: 'settings', type: 'set' }); }
@@ -105,8 +109,9 @@ function setDay(k, f) { put({ ...DAY(k), ...f, id: 'day:' + k, type: 'day', date
 /* ---------- registries ---------- */
 const VIEWS = {}, DRAWERS = {}, ACT = {}, FORM = {}, INPUT = {}, CHANGE = {}, DROP = {};
 const TABN = { today: 'Today', tasks: 'Tasks', focus: 'Focus', goals: 'Goals', body: 'Body', money: 'Money', journal: 'Journal', vault: 'Vault' };
-const TABD = { today: 'your day at a glance', tasks: 'everything to do', focus: 'what you did, from when to when', goals: 'goals and habits', body: 'water, sleep, steps, workouts', money: 'spending and budget', journal: 'mood and one line a day', vault: 'every day you lived' };
-function tabList() { const l = (SET().tabs || []).filter(t => TABN[t[0]]).map(t => [t[0], t[0] === 'today' ? 1 : t[1]]); DEF_SET.tabs.forEach(t => { if (!l.some(x => x[0] === t[0])) l.push([t[0], 0]); }); return l; }
+const TABD = { today: 'your day at a glance', tasks: 'everything to do', focus: 'what you did, from when to when', goals: 'goals and habits', body: 'water, sleep, steps, workouts', money: 'spending and budget', journal: 'mood and one line a day', vault: 'every day you lived, searchable' };
+// someone who never changed the tabs gets the new starting set
+function tabList() { const st = SET().tabs || [], l = (JSON.stringify(st) === OLD_TABS ? DEF_SET.tabs : st).filter(t => TABN[t[0]]).map(t => [t[0], t[0] === 'today' ? 1 : t[1]]); DEF_SET.tabs.forEach(t => { if (!l.some(x => x[0] === t[0])) l.push([t[0], 0]); }); return l; }
 const visTabs = () => tabList().filter(t => t[1]).map(t => [t[0], TABN[t[0]]]);
 const isVis = id => tabList().some(t => t[0] === id && t[1]);
 let route = (location.hash || '').slice(1);
@@ -115,15 +120,18 @@ let drawer = null; // { kind, id, k }
 let pending = false, ptr = false;
 
 /* ---------- look: every choice becomes a class or a variable on <html> ---------- */
-const ACCS = { white: '#ffffff', ice: '#cfdcff', sand: '#eadcc4', sage: '#cfe0d2', rose: '#ecd3d8', lilac: '#dcd3f0' };
+const ACCS = { white: '#ffffff', ice: '#cfdcff', sand: '#eadcc4', sage: '#cfe0d2', rose: '#ecd3d8', lilac: '#dcd3f0', mint: '#a9f0d1', sky: '#8fd0ff', gold: '#ffd98a', pink: '#ffb3d9' };
+// text on the highlight is black, so a dark colour of your own is lifted until it reads well
+function liftHex(h) { let c = [1, 3, 5].map(i => parseInt((h || '#ffffff').slice(i, i + 2), 16) || 0); for (let i = 0; i < 12 && c[0] * .3 + c[1] * .59 + c[2] * .11 < 140; i++) c = c.map(v => Math.round(v + (255 - v) * .15)); return '#' + c.map(v => pad(v.toString(16))).join(''); }
 let Z = 1, lookSig = '';
 function applyLook() {
-  const s = SET(), h = document.documentElement, sg = [s.theme, s.acc, s.cards, s.rad, s.font, s.size, s.bg, s.bgp, s.motion].join();
+  const s = SET(), h = document.documentElement, sg = [s.theme, s.acc, s.cards, s.rad, s.font, s.size, s.bg, s.bgp, s.motion, s.accx, s.bfont, s.dens, s.tabst, s.head, s.stars, s.bgs, s.shoot, s.ringw].join();
   if (sg === lookSig) return; lookSig = sg;
   h.dataset.theme = s.theme; h.dataset.cards = s.cards; h.dataset.rad = s.rad; h.dataset.font = s.font; h.dataset.motion = s.motion; h.dataset.bg = s.bg;
-  h.style.setProperty('--acc', ACCS[s.acc] || '#fff');
+  ['bfont', 'dens', 'tabst', 'head', 'ringw'].forEach(k => { h.dataset[k] = s[k]; });
+  h.style.setProperty('--acc', s.acc === 'own' ? liftHex(s.accx) : ACCS[s.acc] || '#fff');
 
-  if (typeof BG !== 'undefined') BG.set(s.bg, s.motion === 'full' && !matchMedia('(prefers-reduced-motion: reduce)').matches, s.theme, (+s.bgp || 100) / 100);
+  if (typeof BG !== 'undefined') BG.set(s.bg, s.motion === 'full' && !matchMedia('(prefers-reduced-motion: reduce)').matches, s.theme, (+s.bgp || 100) / 100, { stars: (+s.stars || 100) / 100, speed: (+s.bgs || 100) / 100, shoot: !!s.shoot });
 }
 
 /* ---------- rendering ---------- */
@@ -188,41 +196,81 @@ function morphKids(o, n) {
 }
 function patch(root, html) { const t = document.createElement('template'); t.innerHTML = html; morphKids(root, t.content); }
 
-function render(anim) {
+/* ---------- tabs stay alive ----------
+   Every tab keeps its own finished page. The ones you do not see are asleep
+   (content-visibility), so switching only wakes one up instead of building it. */
+const panes = {};
+let shown = '';
+const stamp = () => `${ver}|${nowMin()}|${today()}`;
+function pane(id) {
+  if (!panes[id]) { const e = document.createElement('section'); e.className = 'view off v-' + id; $('#stage').appendChild(e); panes[id] = { e, at: '', v: -1 }; }
+  return panes[id];
+}
+function fillPane(id) {
+  const p = pane(id), h = VIEWS[id].html();
+  if (p.at) patch(p.e, h); else p.e.innerHTML = h;
+  p.at = stamp(); p.v = ver; return p;
+}
+const fresh = id => id !== 'settings' && !!panes[id] && panes[id].at === stamp();
+// while nothing happens: bring the sleeping tabs up to date, one at a time
+let warmT = 0;
+const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 4000 }) : f => setTimeout(f, 60);
+function warm(wait = 1800) { clearTimeout(warmT); warmT = setTimeout(() => idle(warmOne), wait); }
+function warmOne() {
+  if (document.hidden || ptr || dg || isTyping() || document.body.classList.contains('booting')) { warm(); return; }
+  const id = visTabs().map(t => t[0]).find(t => t !== route && (!panes[t] || panes[t].v !== ver)); if (!id) return;
+  const e = fillPane(id).e; e.classList.add('pre'); void e.offsetHeight; e.classList.remove('pre');
+  warm(320);
+}
+const TRANS = {
+  rise: () => [{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 1, transform: 'none' }],
+  slide: d => [{ opacity: 0, transform: `translateX(${d * 34}px)` }, { opacity: 1, transform: 'none' }],
+  zoom: () => [{ opacity: 0, transform: 'scale(.975)' }, { opacity: 1, transform: 'none' }],
+  fade: () => [{ opacity: 0 }, { opacity: 1 }],
+};
+
+function render() {
   flushLater();
   applyLook();
   hideTip();
-  const v = $('#view');
-  const keep = anim ? null : captureUI(v);
-  const was = anim || SET().motion !== 'full' ? [] : $$('.task,.dl,.blk,.tabrow', v).slice(0, 90).map(e => [e, e.getBoundingClientRect()]);
-  if (anim) v.innerHTML = VIEWS[route].html(); else patch(v, VIEWS[route].html());
-  v.className = 'view v-' + route + (anim ? ' enter' : '');
+  const from = shown, sw = from !== route, full = SET().motion === 'full';
+  if (!sw || !fresh(route)) {
+    const old = panes[route] ? panes[route].e : null, keep = old ? captureUI(old) : null;
+    const was = sw || !full ? [] : $$('.task,.dl,.blk,.tabrow', old).slice(0, 60).map(e => [e, e.getBoundingClientRect()]);
+    const e = fillPane(route).e;
+    if (keep) restoreUI(e, keep);
+    // rows glide to their new place instead of jumping
+    was.filter(w => w[0].isConnected).map(([e, r]) => { const n = e.getBoundingClientRect(); return [e, r.left - n.left, r.top - n.top]; })
+      .forEach(([e, x, y]) => { if ((Math.abs(x) > 2 || Math.abs(y) > 2) && Math.abs(y) < 700) e.animate([{ transform: `translate(${x / Z}px,${y / Z}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.16,1,.3,1)' }); });
+  }
+  const v = panes[route].e;
+  if (sw) {
+    if (panes[from]) { panes[from].e.classList.add('off'); panes[from].e.removeAttribute('id'); }
+    v.classList.remove('off'); v.id = 'view'; shown = route;
+    const kf = TRANS[SET().trans];
+    if (from && kf && SET().motion !== 'off') { const o = tabList().map(t => t[0]); v.animate((full ? kf : TRANS.fade)(o.indexOf(route) < o.indexOf(from) ? -1 : 1), { duration: 210, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+  }
   // all writing first, then one single measuring pass: the browser lays the page out once
   paintHeader(true);
   if (typeof paintTimer === 'function') paintTimer();
   fitPage(); slideTab();
-  if (!anim) restoreUI(v, keep);
-  if (VIEWS[route].mount) VIEWS[route].mount(v, anim);
-  // rows glide to their new place instead of jumping
-  was.filter(w => w[0].isConnected).map(([e, r]) => { const n = e.getBoundingClientRect(); return [e, r.left - n.left, r.top - n.top]; })
-    .forEach(([e, x, y]) => { if ((Math.abs(x) > 2 || Math.abs(y) > 2) && Math.abs(y) < 700) e.animate([{ transform: `translate(${x / Z}px,${y / Z}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' }); });
+  if (VIEWS[route].mount) VIEWS[route].mount(v, sw);
   renderDrawer();
-  pending = false;
-}
-// render later if the person is typing (sync, clock ticks)
+  pending = false; warm();
+}// render later if the person is typing (sync, clock ticks)
 // pages are sized to exactly fill the window below the tab bar (no page scroll)
 let pageHNow = '';
 function fitPage() {
   // the chosen size, made a little smaller when the window could not hold a whole page
   Z = (+SET().size || 100) / 100; if (innerWidth > 1100) Z = Math.max(.75, Math.min(Z, innerWidth / 1280, innerHeight / 812));
   const wr = $('.wrap'), de = document.documentElement; if (wr.dataset.z !== String(Z)) { wr.dataset.z = Z; wr.style.zoom = Z; }
-  const v = $('#view'); if (!v) return;
+  const v = $('#stage');
   const h = innerHeight / Z, w = innerWidth / Z, c = de.classList;
   c.toggle('mid', h <= 1010 && w >= 1101); c.toggle('short', h <= 900 && w >= 1101); c.toggle('shortw', h <= 900 && w >= 1280);
   const top = v.getBoundingClientRect().top + (innerWidth > 1100 ? 0 : window.scrollY), ph = Math.max(520, Math.floor((innerHeight - top) / Z - 22)) + 'px';
   if (ph !== pageHNow) { pageHNow = ph; de.style.setProperty('--pageH', ph); }
 }
-window.addEventListener('resize', () => { fitPage(); slideTab(); });
+let rzT; window.addEventListener('resize', () => { fitPage(); slideTab(); clearTimeout(rzT); rzT = setTimeout(() => { if (VIEWS[route].mount && shown) VIEWS[route].mount(panes[route].e, false); }, 120); });
 // the white pill glides to the open tab
 function slideTab() {
   const t = $('#tabs'), b = t && t.querySelector('.on'); if (!t) return;
@@ -235,7 +283,7 @@ function flush() { if (pending && !ptr && !isTyping()) render(false); }
 
 function go(id) {
   if (!VIEWS[id] || (id !== 'settings' && !isVis(id))) id = 'today';
-  const changed = id !== route; route = id; if (id !== 'settings') L.tab = id; saveL();
+  const changed = id !== shown; route = id; if (id !== 'settings') L.tab = id; saveL(true);
   if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
   render(true);
   if (changed && typeof BG !== 'undefined') BG.warp(.09, 600);
@@ -284,7 +332,11 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.matches('.drawer input[data-in], .drawer textarea.one-line')) { e.preventDefault(); e.target.blur(); }
 });
 
-ACT.go = el => { go(el.dataset.v); return false; };
+ACT.go = el => { if (el.dataset.v !== shown) go(el.dataset.v); return false; };
+// tabs answer the press, not the release, and get ready as soon as the pointer is over them
+const tabOf = e => e.target.closest && e.target.closest('#tabs [data-v]');
+document.addEventListener('pointerdown', e => { const b = tabOf(e); if (b && !e.button && e.pointerType === 'mouse' && b.dataset.v !== shown) { if (isTyping()) document.activeElement.blur(); go(b.dataset.v); } });
+document.addEventListener('pointerover', e => { const b = tabOf(e); if (b && b.dataset.v !== shown && !fresh(b.dataset.v) && !isTyping()) fillPane(b.dataset.v); });
 ACT.noop = () => false;
 
 /* ---------- drag and drop (own version: the Windows app blocks the built-in one) ---------- */

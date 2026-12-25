@@ -9,7 +9,6 @@ const ENERGY = ['Drained', 'Low', 'Okay', 'Good', 'Charged'];
 const PROMPTS = ['What made today worth remembering?', 'One thing you learned today?', 'What are you grateful for today?', 'What drained you, what charged you?', 'If today had a title, what would it be?', 'What did you do that future you will thank you for?', 'What surprised you today?', 'Who made today better?', 'What would you do differently?', 'What are you looking forward to?', 'What felt easy today?', 'What did you finally do?', 'What is on your mind right now?'];
 const promptFor = k => PROMPTS[Math.abs(Math.floor(parseKey(k) / 864e5) + (L.jShift || 0)) % PROMPTS.length];
 ACT['j-shift'] = () => { L.jShift = (L.jShift || 0) + 1; saveL(); };
-INPUT['j-search'] = el => { L.jq = el.value; saveL(); render(false); };
 ACT['j-edit'] = el => { L.jDay = el.dataset.k; saveL(); go('journal'); return false; };
 
 // a moon lit by fraction f (0 = new, 1 = full), waxing from the right
@@ -49,19 +48,74 @@ ACT['j-tag'] = el => {
 };
 ACT['j-day'] = el => { const v = +el.dataset.v, c = L.jDay && L.jDay <= today() ? L.jDay : today(); L.jDay = v === 0 ? today() : addDays(c, v) > today() ? today() : addDays(c, v); saveL(); };
 ACT['j-year'] = el => { L.jYear = (L.jYear || new Date().getFullYear()) + (+el.dataset.v); saveL(); };
-let jMore = 40;
-ACT['j-more'] = () => { jMore += 80; };
 let yCache = { sig: '', grid: '' };
 ACT['open-cell'] = (el, e) => { const c = e.target.closest('[data-k]'); return c && c.dataset.k <= today() ? ACT['open-day'](c) : false; };
 const dayTip = k => { const x = R('day:' + k); return `${fmtDate(k)}${x && x.mood != null ? ' · ' + MOODS[x.mood] : ''}${x && x.line ? ' — ' + x.line.slice(0, 80) : ''}`; };
-ACT['open-day'] = el => { L.vDay = el.dataset.k; L.vMode = 'day'; saveL(); go('vault'); return false; };
+ACT['open-day'] = el => { L.vDay = el.dataset.k; L.vMon = monthKey(el.dataset.k); L.vq = ''; L.vFilt = 'all'; saveL(); if (!isVis('vault')) { L.jDay = el.dataset.k; return; } go('vault'); return false; };
+
+/* ---------- mood and energy over time ---------- */
+const JR = [[30, '30 days'], [90, '90 days'], [365, 'Year']];
+ACT['j-range'] = el => { L.jRange = +el.dataset.v; saveL(); };
+// a soft curve through the points that never swings past them
+function curve(p) {
+  if (p.length < 2) return ''; const n = p.length, m = [], s = []; let d = `M${p[0][0].toFixed(2)} ${p[0][1].toFixed(2)}`;
+  for (let i = 0; i < n - 1; i++) s.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
+  for (let i = 0; i < n; i++) m.push(i === 0 ? s[0] : i === n - 1 ? s[n - 2] : s[i - 1] * s[i] <= 0 ? 0 : 2 * s[i - 1] * s[i] / (s[i - 1] + s[i]));
+  for (let i = 0; i < n - 1; i++) { const h = (p[i + 1][0] - p[i][0]) / 3; d += `C${(p[i][0] + h).toFixed(2)} ${(p[i][1] + m[i] * h).toFixed(2)} ${(p[i + 1][0] - h).toFixed(2)} ${(p[i + 1][1] - m[i + 1] * h).toFixed(2)} ${p[i + 1][0].toFixed(2)} ${p[i + 1][1].toFixed(2)}`; }
+  return d;
+}
+function feelChart(byDate, days) {
+  const n = days, ks = [...Array(n)].map((_, i) => addDays(today(), i - n + 1)), w = n <= 30 ? 0 : n <= 90 ? 3 : 10;
+  const get = { mood: k => byDate[k] && byDate[k].mood != null ? byDate[k].mood : null, energy: k => byDate[k] && byDate[k].energy ? byDate[k].energy - 1 : null };
+  const X = i => i / (n - 1) * 100, Y = v => 92 - v / 4 * 84, step = n <= 30 ? 1 : n <= 90 ? 2 : 6;
+  const pts = f => { const out = []; for (let i = 0; i < n; i += 1) { if (i % step && i !== n - 1) continue; let s = 0, c = 0; for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { const v = get[f](ks[j]); if (v != null) { s += v; c++; } } if (c) out.push([X(i), Y(s / c)]); } return out; };
+  const M = pts('mood'), E = pts('energy'); if (M.length + E.length < 2) return empty('Pick a moon and your energy for a few days, and two lines will draw themselves here.');
+  const dm = curve(M), de = curve(E);
+  const ticks = n <= 30 ? [0, 7, 14, 21, n - 1] : n <= 90 ? [0, 22, 45, 67, n - 1] : [0, 91, 182, 273, n - 1];
+  const hit = n > 100 ? '' : ks.map((k, i) => { const a = get.mood(k), b = get.energy(k); return `<i style="left:${X(i)}%" data-tip="${esc(`${fmtDate(k)} · ${a != null ? MOODS[a] : 'no mood'} · ${b != null ? 'energy ' + ENERGY[b].toLowerCase() : 'no energy set'}`)}"></i>`; }).join('');
+  return `<div class="fc"><div class="fc-y">${[4, 3, 2, 1, 0].map(i => `<span title="${MOODS[i]}">${moon(MOON_F[i], 16)}</span>`).join('')}</div>
+    <div class="fc-p" style="--n:${n}"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${[0, 1, 2, 3, 4].map(v => `<path class="fc-g" d="M0 ${Y(v)}H100"/>`).join('')}${dm ? `<path class="fc-a" d="${dm}L${M[M.length - 1][0].toFixed(2)} 100L${M[0][0].toFixed(2)} 100Z"/>` : ''}${de ? `<path class="fc-e" d="${de}"/>` : ''}${dm ? `<path class="fc-m" d="${dm}"/>` : ''}</svg>${hit}</div>
+    <div class="fc-x">${ticks.map(i => `<span style="left:${X(i)}%">${i === n - 1 ? 'Today' : n > 100 ? MON3[parseKey(ks[i]).getMonth()] : fmtDate(ks[i], { day: false })}</span>`).join('')}</div></div>`;
+}
+
+/* ---------- the year as a ring of light: every day is a ray, longer and brighter means better ---------- */
+const WR = 104, wAng = (i, n) => (i + .5) / n * Math.PI * 2 - Math.PI / 2;
+function yearWheel(yr, byDate) {
+  if (yCache.wheel) return yCache.wheel;
+  const n = daysInMonth(yr, 1) + 337, t = today(); let h = '', i = 0;
+  for (let m = 0; m < 12; m++) {
+    const a0 = i / n * Math.PI * 2 - Math.PI / 2, dn = daysInMonth(yr, m), am = (i + dn / 2) / n * Math.PI * 2 - Math.PI / 2, p = (r, a) => `${(200 + Math.cos(a) * r).toFixed(1)} ${(200 + Math.sin(a) * r).toFixed(1)}`;
+    h += `<path class="yw-s" d="M${p(96, a0)}L${p(184, a0)}"/><text class="yw-m" x="${(200 + Math.cos(am) * 191).toFixed(1)}" y="${(200 + Math.sin(am) * 191).toFixed(1)}">${MON3[m]}</text>`;
+    for (let d = 1; d <= dn; d++, i++) {
+      const k = `${yr}-${pad(m + 1)}-${pad(d)}`, x = byDate[k], a = wAng(i, n), mood = x && x.mood != null ? x.mood : -1, len = mood < 0 ? 0 : 15 + mood * 14.5;
+      h += mood < 0 ? `<path class="yr ${k > t ? 'fut' : x && x.line ? 'ln' : 'no'} ${k === t ? 'td' : ''}" data-k="${k}" d="M${p(WR, a)}L${p(WR + 1.2, a)}"/>` : `<path class="yr y${mood} ${k === t ? 'td' : ''}" data-k="${k}" d="M${p(WR, a)}L${p(WR + len, a)}"/>`;
+      if (x && x.energy) h += `<path class="ye" style="opacity:${(.1 + x.energy * .16).toFixed(2)}" d="M${p(96.5, a)}L${p(98.5, a)}"/>`;
+    }
+  }
+  return yCache.wheel = `<svg class="yw" id="yWheel" viewBox="0 0 400 400" data-act="yw-pick" data-h="W${esc(yCache.sig)}" role="img" aria-label="Moods of ${yr}">${h}</svg>`;
+}
+let ywK = '';
+function ywMid(yr, byDate, k) {
+  if (k) { const x = byDate[k] || {}; return `${x.mood != null ? moon(MOON_F[x.mood], 54) : ''}<b>${fmtDate(k)}</b><small>${x.mood != null ? MOODS[x.mood] : 'no mood'}${x.energy ? ' · energy ' + ENERGY[x.energy - 1].toLowerCase() : ''}</small>${x.line ? `<em>${esc(x.line.slice(0, 90))}${x.line.length > 90 ? '…' : ''}</em>` : ''}`; }
+  const v = Object.values(byDate).filter(x => x.date.startsWith(yr + '-') && x.mood != null), a = v.length ? v.reduce((s, x) => s + x.mood, 0) / v.length : null, good = v.filter(x => x.mood >= 3).length;
+  return a == null ? `<b>${yr}</b><small>No moods yet</small>` : `${moon(a / 4, 62)}<b class="big">${yr}</b><small>${plural(v.length, 'day')} · mostly ${MOODS[Math.round(a)].toLowerCase()}</small><small>${Math.round(good / v.length * 100)}% good or great</small>`;
+}
+ACT['yw-pick'] = () => { const k = ywK; if (!k || k > today()) return false; ywK = ''; return ACT['open-day']({ dataset: { k } }); };
+function ywHover(e, svg) {
+  const r = svg.getBoundingClientRect(), z = Math.min(r.width, r.height) / 400, x = (e.clientX - r.left - r.width / 2) / z, y = (e.clientY - r.top - r.height / 2) / z, q = Math.hypot(x, y), yr = L.jYear || new Date().getFullYear(), n = daysInMonth(yr, 1) + 337;
+  const k = q < 90 || q > 200 ? '' : addDays(`${yr}-01-01`, Math.floor(((Math.atan2(y, x) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * n));
+  const kk = k > today() ? '' : k; if (kk === ywK) return; ywK = kk; svg.style.cursor = kk ? 'pointer' : '';
+  const o = $('.yr.hi', svg), p = kk && $(`.yr[data-k="${kk}"]`, svg); if (o) o.classList.remove('hi'); if (p) p.classList.add('hi');
+  const by = {}; if (kk) by[kk] = R('day:' + kk) || { date: kk }; else all('day').forEach(d => { by[d.date] = d; });
+  $('#ywMid').innerHTML = ywMid(yr, by, kk);
+}
 
 VIEWS.journal = {
+  mount(v) { const s = $('#yWheel', v); if (s && !s._on) { s._on = 1; s.addEventListener('pointermove', e => ywHover(e, s)); s.addEventListener('pointerleave', e => ywHover({ clientX: 0, clientY: 0 }, s)); } },
   html() {
-    const k = L.jDay && L.jDay <= today() ? L.jDay : today(), d = DAY(k), yr = L.jYear || new Date().getFullYear();
+    const k = L.jDay && L.jDay <= today() ? L.jDay : today(), d = DAY(k), yr = L.jYear || new Date().getFullYear(), wheel = SET().yview !== 'grid', rg = L.jRange || 30;
     const days = all('day');
     const byDate = {}; days.forEach(x => { byDate[x.date] = x; });
-    // year in pixels
     const sig = yr + today() + days.length + days.reduce((a, x) => Math.max(a, x.u || 0), 0);
     if (yCache.sig !== sig) {
     let grid = '<div class="yp-h"><span></span>' + MON3.map(m => `<span>${m[0]}</span>`).join('') + '</div>';
@@ -76,19 +130,11 @@ VIEWS.journal = {
       grid += '</div>';
     }
     yCache = { sig, grid }; }
-    // 30-day mood
-    const d30 = [...Array(30)].map((_, i) => addDays(today(), i - 29));
-    const moods = d30.map(x => byDate[x] && byDate[x].mood != null ? byDate[x].mood : null);
-    const mv = moods.filter(x => x != null), avg = mv.length ? mv.reduce((a, b) => a + b, 0) / mv.length : null;
+    const mv = [...Array(rg)].map((_, i) => byDate[addDays(today(), -i)]).filter(x => x && x.mood != null).map(x => x.mood), avg = mv.length ? mv.reduce((a, b) => a + b, 0) / mv.length : null;
     const tagCount = {}, tagMood = {};
     days.filter(x => diffDays(x.date) >= -90).forEach(x => (x.tags || []).forEach(t => { tagCount[t] = (tagCount[t] || 0) + 1; if (x.mood != null) (tagMood[t] = tagMood[t] || []).push(x.mood); }));
     const topTags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const wdMood = [0, 1, 2, 3, 4, 5, 6].map(w => { const v = days.filter(x => x.mood != null && parseKey(x.date).getDay() === w).map(x => x.mood); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; });
-    // entries + on this day
-    const lines = days.filter(x => x.line && x.line.trim()).sort((a, b) => b.date.localeCompare(a.date));
-    const md = k.slice(5), otd = lines.filter(x => x.date !== k && (x.date.slice(5) === md || (x.date.slice(8) === k.slice(8) && diffDays(x.date, k) <= -28)));
-    const entry = x => `<button class="jentry" data-act="open-day" data-k="${x.date}"><span class="jd">${x.mood != null ? moon(MOON_F[x.mood], 16) : ''}${fmtDate(x.date)}</span><span class="jt">${esc(x.line)}</span></button>`;
-    const jq = (L.jq || '').trim().toLowerCase();
     const prev = byDate[addDays(k, -1)], streak = checkStreak();
     const lineLen = (d.line || '').length;
     return `<div class="journal-page">
@@ -105,8 +151,9 @@ VIEWS.journal = {
         ${prev && prev.line ? `<button class="jprev" data-act="open-day" data-k="${prev.date}"><span>${k === today() ? 'Yesterday' : 'Day before'}</span><i>${esc(prev.line)}</i></button>` : ''}
       </section>
       <section class="card j-trend">
-        <div class="ch"><h2>Last 30 days</h2><span class="meta">${avg != null ? 'mostly ' + MOODS[Math.round(avg)].toLowerCase() : 'no moods yet'}</span></div>
-        <div class="jt-line">${line(moods, { h: '100%', lo: 0, hi: 4, none: 'Pick a moon each day and your month draws itself here.', tips: d30.map((x, i) => `${fmtDate(x)}: ${moods[i] != null ? MOODS[moods[i]] : '—'}`) })}</div>
+        <div class="ch"><h2>Mood and energy</h2><div class="daynav"><span class="meta">${avg != null ? 'mostly ' + MOODS[Math.round(avg)].toLowerCase() : ''}</span><div class="segs">${JR.map(([v, l]) => `<button class="seg ${rg === v ? 'on' : ''}" data-act="j-range" data-v="${v}">${l}</button>`).join('')}</div></div></div>
+        ${feelChart(byDate, rg)}
+        <div class="fc-l"><span><i class="lm"></i>Mood</span><span><i class="le"></i>Energy</span>${rg > 30 ? `<small>smoothed over ${rg > 90 ? 'three weeks' : 'a week'}</small>` : ''}</div>
         <div class="two">
           <div><div class="sub-h">By weekday</div>${bars(wdMood.slice(1).concat(wdMood[0]), { h: 48, min: 4, labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], tips: [1, 2, 3, 4, 5, 6, 0].map(w => `${DAYS[w]}: ${wdMood[w] ? MOODS[Math.round(wdMood[w])] : '—'}`) })}</div>
           <div><div class="sub-h">Your days were about <small>90 days</small></div>${topTags.map(([t, n]) => { const mm = tagMood[t]; const a = mm && mm.length ? mm.reduce((x, y) => x + y, 0) / mm.length : null; return `<div class="hbar"><span>${t}</span><i><i style="width:${n / topTags[0][1] * 100}%"></i></i><b>${n}×${a != null ? ' · ' + MOODS[Math.round(a)].toLowerCase() : ''}</b></div>`; }).join('') || empty('Tag your days to see patterns.')}</div>
@@ -116,16 +163,8 @@ VIEWS.journal = {
     <div class="jcol">
       <section class="card j-year">
         <div class="ch"><h2>Year in moods</h2><div class="daynav"><button class="ic" data-act="j-year" data-v="-1" aria-label="Previous year">‹</button><b>${yr}</b><button class="ic" data-act="j-year" data-v="1" ${yr >= new Date().getFullYear() ? 'disabled' : ''} aria-label="Next year">›</button></div></div>
-        <div class="ypix" data-act="open-cell" data-h="${esc(yCache.sig)}">${yCache.grid}</div>
-        <div class="ylegend">${MOODS.map((m, i) => `<span><i class="m${i}"></i>${m}</span>`).join('')}<span><i class="ln"></i>line only</span></div>
-      </section>
-      <section class="card j-lines">
-        <div class="ch"><h2>Your lines</h2><input class="search" id="jSearch" data-in="j-search" value="${esc(L.jq || '')}" placeholder="Search ${plural(lines.length, 'entry', 'entries')}…" autocomplete="off"></div>
-        <div class="list" data-scroll="jlines">
-          ${otd.length && !jq ? `<div class="gl">On this day</div>${otd.slice(0, 3).map(entry).join('')}<div class="gl">All entries</div>` : ''}
-          ${lines.filter(x => !jq || x.line.toLowerCase().includes(jq) || (x.tags || []).some(t => t.includes(jq))).slice(0, L.jq ? 150 : jMore).map(entry).join('') || empty(jq ? 'Nothing found.' : 'Your one-liners collect here, day after day.')}
-          ${!jq && lines.length > jMore ? `<button class="more" data-act="j-more">Show more (${lines.length - jMore})</button>` : ''}
-        </div>
+        ${wheel ? `<div class="ywb">${yearWheel(yr, byDate)}<div class="yw-c" id="ywMid">${ywMid(yr, byDate, ywK)}</div></div>` : `<div class="ypix" data-act="open-cell" data-h="${esc(yCache.sig)}">${yCache.grid}</div>`}
+        <div class="ylegend ${wheel ? 'w' : ''}">${MOODS.map((m, i) => `<span><i class="${wheel ? 'yl' + i : 'm' + i}"></i>${m}</span>`).join('')}${wheel ? '' : '<span><i class="ln"></i>line only</span>'}</div>
       </section>
     </div>
     </div>`;

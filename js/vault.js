@@ -38,8 +38,8 @@ function dayEvents(k) {
 }
 // activity per day in one pass (used to size the stars)
 const LAYERS = [['all', 'Everything'], ['focus', 'Focus'], ['task', 'Tasks done'], ['journal', 'Journal'], ['habit', 'Habits'], ['body', 'Body'], ['money', 'Money']];
+CHANGE['v-date'] = el => { if (el.value && el.value <= today()) { L.vDay = el.value; L.vMon = monthKey(el.value); L.vFilt = 'all'; saveL(); } };
 CHANGE['v-layer'] = el => { L.vLayer = el.value; saveL(); };
-ACT['v-random'] = () => { const m = Object.keys(scoreMap()).filter(k => k < today()); if (!m.length) { toast('No past days yet'); return false; } L.vDay = m[Math.floor(Math.random() * m.length)]; L.vMode = 'day'; L.vFilt = 'all'; saveL(); };
 function scoreMap(layer = 'all') {
   const m = {}, inc = (k, n = 1) => { if (k) m[k] = (m[k] || 0) + n; };
   if (layer === 'focus') { all('sess').forEach(x => inc(keyOf(x.start), x.min)); return m; }
@@ -135,29 +135,76 @@ function galaxyHit(e) {
 
 const gCount = k => { const n = dayEvents(k).length; return n ? plural(n, 'thing') + ' logged' : 'quiet day'; };
 
-/* ---------- recall + search ---------- */
-function recallHtml(k) {
-  const d = R('day:' + k) || {}, ev = dayEvents(k), st = SET();
-  const focus = minOn(k), tasksDone = ev.filter(e => e.kind === 'task' && e.text.startsWith('Completed')).length;
-  const filt = L.vFilt || 'all';
-  const shown = ev.filter(e => filt === 'all' ? true : e.kind === filt);
-  const chips = [];
-  if (d.mood != null) chips.push(`<span class="vc"><i class="dot m${d.mood}"></i>${MOODS[d.mood]}</span>`);
-  if (d.energy) chips.push(`<span class="vc">energy ${d.energy}/5</span>`);
-  if (focus) chips.push(`<span class="vc">${dur(focus)} focus</span>`);
-  if (tasksDone) chips.push(`<span class="vc">${plural(tasksDone, 'task')} done</span>`);
-  if (d.water) chips.push(`<span class="vc">${num(d.water)} ml water</span>`);
-  if (d.sleepH) chips.push(`<span class="vc">${dec(d.sleepH, 1)} h sleep</span>`);
-  if (d.steps) chips.push(`<span class="vc">${num(d.steps)} steps</span>`);
-  if (d.weight) chips.push(`<span class="vc">${d.weight} kg</span>`);
-  (d.tags || []).forEach(t => chips.push(`<span class="vc tg">#${esc(t)}</span>`));
-  const kinds = [...new Set(ev.map(e => e.kind))];
-  return `<div class="vday">
-    ${d.line ? `<blockquote>${esc(d.line)}</blockquote>` : ''}
-    ${chips.length ? `<div class="vchips">${chips.join('')}</div>` : ''}
-    ${kinds.length > 1 ? `<div class="vfilt"><button class="tg ${filt === 'all' ? 'on' : ''}" data-act="v-filt" data-v="all">All ${ev.length}</button>${kinds.map(x => `<button class="tg ${filt === x ? 'on' : ''}" data-act="v-filt" data-v="${x}">${VKINDS[x]}</button>`).join('')}</div>` : ''}
-    <div class="tline">${shown.map(e => `<div class="te ${e.kind} ${e.cls}"><span class="tt2">${hm(e.t)}</span><i></i><div><b>${esc(e.text)}</b>${e.sub ? `<small>${VKINDS[e.kind]} · ${esc(e.sub)}</small>` : `<small>${VKINDS[e.kind]}</small>`}</div></div>`).join('') || empty(k > today() ? 'This day has not happened yet.' : 'Nothing was logged on this day.')}</div>
-  </div>`;
+/* ---------- one day, told in full ---------- */
+const vDayNow = () => { const k = L.vDay || today(); return k; };
+const vMon = () => L.vMon || monthKey(vDayNow());
+// which kinds of things happened on which day (made once per change)
+function kindMap() {
+  const ix = index(); if (ix.kinds) return ix.kinds;
+  const m = ix.kinds = {}, on = (k, x) => { if (k) (m[k] = m[k] || new Set()).add(x); };
+  all('task').forEach(t => { if (t.done && t.doneAt) on(keyOf(t.doneAt), 'task'); });
+  all('sess').forEach(x => on(keyOf(x.start), 'focus'));
+  all('dl').forEach(d => on(d.d, 'deadline'));
+  all('goal').forEach(g => { (g.ms || []).forEach(x => { if (x.d && x.at) on(keyOf(x.at), 'goal'); }); if (g.done && g.doneAt) on(keyOf(g.doneAt), 'goal'); });
+  all('habit').forEach(h => Object.keys(h.days || {}).forEach(k => on(k, 'habit')));
+  all('wo').forEach(w => on(w.date, 'body')); all('tx').forEach(t => on(t.date, 'money'));
+  all('day').forEach(d => { if (d.line || d.mood != null) on(d.date, 'journal'); });
+  return m;
+}
+function vaultDay(k) {
+  const d = R('day:' + k) || {}, ev = dayEvents(k), focus = minOn(k), tasksDone = ev.filter(e => e.kind === 'task' && e.text.startsWith('Completed')).length;
+  const kinds = [...new Set(ev.map(e => e.kind))], filt = kinds.includes(L.vFilt) ? L.vFilt : 'all', shown = ev.filter(e => filt === 'all' || e.kind === filt);
+  const spent = all('tx').filter(t => t.date === k && t.kind === 'out').reduce((a, t) => a + t.amt, 0), hb = habits().filter(h => h.days && h.days[k]).length;
+  const st = [focus && [dur(focus), 'focus'], tasksDone && [tasksDone, 'tasks done'], hb && [hb, 'habits'], d.sleepH && [dec(d.sleepH, 1) + ' h', 'sleep'], d.steps && [num(d.steps), 'steps'], d.water && [num(d.water) + ' ml', 'water'], spent && [dec(spent, 0) + ' ' + cur(), 'spent'], d.energy && [ENERGY[d.energy - 1], 'energy']].filter(Boolean).slice(0, 6);
+  const part = [['Morning', 0, 12], ['Afternoon', 12, 18], ['Evening', 18, 24]].map(([n, a, b]) => [n, shown.filter(e => { const h = new Date(e.t).getHours(); return h >= a && h < b; })]).filter(p => p[1].length);
+  return `<div class="vd-h">${d.mood != null ? moon(MOON_F[d.mood], 64) : `<span class="vd-nm">${parseKey(k).getDate()}</span>`}<div><h2>${relDay(k) === fmtDate(k, { day: false }) ? DAYS[parseKey(k).getDay()] : relDay(k)}</h2><span>${MON[parseKey(k).getMonth()]} ${parseKey(k).getDate()}, ${parseKey(k).getFullYear()}${d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() + ' day' : ''}</span></div>
+      <div class="daynav"><button class="ic" data-act="v-day" data-v="-1" aria-label="Previous day">‹</button><button class="ic" data-act="v-day" data-v="1" ${k >= today() ? 'disabled' : ''} aria-label="Next day">›</button></div></div>
+    <div class="list" data-scroll="vday">
+      ${d.line ? `<blockquote>${esc(d.line)}</blockquote>` : ''}
+      ${st.length ? `<div class="vd-s">${st.map(([b, s]) => `<div><b>${b}</b><small>${s}</small></div>`).join('')}</div>` : ''}
+      ${(d.tags || []).length ? `<div class="tags vd-t">${d.tags.map(t => `<button class="tg" data-act="v-tag" data-v="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
+      ${kinds.length > 1 ? `<div class="vfilt"><button class="tg ${filt === 'all' ? 'on' : ''}" data-act="v-filt" data-v="all">All ${ev.length}</button>${kinds.map(x => `<button class="tg ${filt === x ? 'on' : ''}" data-act="v-filt" data-v="${x}">${VKINDS[x]}</button>`).join('')}</div>` : ''}
+      ${part.map(([n, l]) => `<div class="gl"><b>${n}</b></div>${l.map(e => `<div class="te ${e.kind} ${e.cls}"><span class="tt2">${hm(e.t)}</span><i></i><div><b>${esc(e.text)}</b><small>${VKINDS[e.kind]}${e.sub ? ' · ' + esc(e.sub) : ''}</small></div></div>`).join('')}`).join('') || empty(k > today() ? 'This day has not happened yet.' : 'Nothing was logged on this day.')}
+    </div>`;
+}
+// the same day, further back
+function memories(k) {
+  const km = kindMap(), pm = n => { const d = parseKey(k), m = new Date(d.getFullYear(), d.getMonth() - n, 1, 12); return dkey(new Date(m.getFullYear(), m.getMonth(), Math.min(d.getDate(), daysInMonth(m.getFullYear(), m.getMonth())), 12)); };
+  const l = [['A week earlier', addDays(k, -7)], ['A month earlier', pm(1)], ['Three months earlier', pm(3)], ['Six months earlier', pm(6)], ['A year earlier', pm(12)]].filter(x => km[x[1]]).slice(-3);
+  return `<div class="vmem">${l.map(([n, d]) => { const x = R('day:' + d) || {}; return `<button data-act="v-pick" data-k="${d}">${x.mood != null ? moon(MOON_F[x.mood], 22) : '<i class="vmd"></i>'}<span><b>${n}</b><small>${x.line ? esc(x.line) : gCount(d)}</small></span></button>`; }).join('')}<button class="vrnd" data-act="v-random">Surprise me</button></div>`;
+}
+const heatOf = (v, [lo, hi]) => v ? .06 + .66 * Math.pow(clamp((v - lo) / Math.max(.5, hi - lo), 0, 1), 1.25) : 0;
+const topOf = SM => { const v = Object.values(SM).sort((a, b) => a - b); return v.length ? [v.length > 20 ? v[Math.floor(v.length * .06)] : 0, v[Math.floor(v.length * .95)]] : [0, 1]; };
+function vaultMonth(mk) {
+  const [y, m] = mk.split('-').map(Number), first = `${mk}-01`, s0 = weekStart(first), rows = Math.ceil((diffDays(first, s0) + daysInMonth(y, m - 1)) / 7), SM = scoreMap(L.vLayer || 'all'), mx = topOf(SM), km = kindMap(), sel = vDayNow(), t = today();
+  let h = '<div class="vm-h">' + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<span>${x}</span>`).join('') + `</div><div class="vm" style="--r:${rows}">`;
+  for (let i = 0; i < rows * 7; i++) {
+    const k = addDays(s0, i), x = R('day:' + k) || {}, fut = k > t, ks = km[k] ? [...km[k]] : [];
+    h += `<button class="vc2 ${k.slice(0, 7) === mk ? '' : 'out'} ${fut ? 'fut' : ''} ${k === t ? 'td' : ''} ${k === sel ? 'sel' : ''}" style="--a:${fut ? 0 : heatOf(SM[k], mx).toFixed(2)}" data-act="v-pick" data-k="${k}" ${k === sel ? 'aria-current="date"' : ''} aria-label="${fmtDate(k)}, ${fut ? 'upcoming' : gCount2(ks)}"><b>${+k.slice(8)}</b>${x.mood != null ? moon(MOON_F[x.mood], 20) : ''}${x.line ? `<em>${esc(x.line)}</em>` : ''}<span class="vk">${ks.slice(0, 7).map(z => `<i class="k-${z}"></i>`).join('')}</span></button>`;
+  }
+  return h + '</div>';
+}
+const gCount2 = ks => ks.length ? ks.map(z => VKINDS[z].toLowerCase()).join(', ') : 'nothing logged';
+function vaultYear(yr) {
+  const SM = scoreMap(L.vLayer || 'all'), mx = topOf(SM), sel = vDayNow(), t = today();
+  return `<div class="vy">${MON.map((n, m) => {
+    const mk = `${yr}-${pad(m + 1)}`, s0 = weekStart(mk + '-01'), off = diffDays(mk + '-01', s0), dn = daysInMonth(yr, m); let c = '', sum = 0;
+    for (let d = 1; d <= dn; d++) { const k = `${mk}-${pad(d)}`; if (SM[k]) sum++; c += `<i class="${k === sel ? 'sel' : ''} ${k === t ? 'td' : ''} ${k > t ? 'fut' : ''}" style="${d === 1 ? `grid-column:${off + 1};` : ''}--a:${heatOf(SM[k], mx).toFixed(2)}" data-k="${k}" data-tip="day"></i>`; }
+    return `<div class="vym"><button data-act="v-mon" data-v="${mk}"><b>${n}</b><small>${sum ? plural(sum, 'day') : ''}</small></button><div class="vyg" data-act="v-cell">${c}</div></div>`;
+  }).join('')}</div>`;
+}
+ACT['v-cell'] = (el, e) => { const c = e.target.closest('[data-k]'); if (!c || c.dataset.k > today()) return false; return ACT['v-pick'](c); };
+ACT['v-mon'] = el => { L.vMon = el.dataset.v; L.vView = 'month'; saveL(); };
+ACT['v-step'] = el => { const [y, m] = vMon().split('-').map(Number), n = +el.dataset.v; if (!n) { L.vDay = today(); L.vMon = ''; } else { const d = new Date(y, m - 1 + n * (L.vView === 'year' ? 12 : 1), 1, 12); L.vMon = monthKey(dkey(d)); } saveL(); };
+ACT['v-view'] = el => { L.vView = el.dataset.v; saveL(); };
+ACT['v-tag'] = el => { L.vq = el.dataset.v; L.vKind = ''; saveL(); };
+ACT['v-kind'] = el => { L.vKind = L.vKind === el.dataset.v ? '' : el.dataset.v; saveL(); };
+ACT['v-clear'] = () => { L.vq = ''; L.vKind = ''; saveL(); const i = $('#vSearch'); if (i) i.value = ''; };
+ACT['v-random'] = () => { const m = Object.keys(kindMap()).filter(k => k < today()); if (!m.length) { toast('No past days yet'); return false; } const k = m[Math.floor(Math.random() * m.length)]; L.vDay = k; L.vMon = monthKey(k); L.vFilt = 'all'; saveL(); };
+// arrow keys walk through the days
+function vaultArrow(key) {
+  const k = addDays(vDayNow(), { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[key]); if (k > today()) return true;
+  L.vDay = k; L.vMon = monthKey(k); L.vFilt = 'all'; saveL(); render(false); return true;
 }
 function searchAll(q) {
   q = q.toLowerCase(); const out = [], c = cur();
@@ -173,39 +220,32 @@ function searchAll(q) {
   return out.sort((a, b) => b.k.localeCompare(a.k)).slice(0, 150);
 }
 ACT['v-filt'] = el => { L.vFilt = el.dataset.v; saveL(); };
-ACT['v-day'] = el => { const v = el.dataset.v, c = L.vDay || today(); L.vDay = v === 'today' ? today() : addDays(c, +v); L.vFilt = 'all'; saveL(); };
-ACT['v-mode'] = el => { L.vMode = el.dataset.v; saveL(); };
-ACT['v-pick'] = el => { L.vDay = el.dataset.k; L.vMode = 'day'; L.vFilt = 'all'; saveL(); };
-CHANGE['v-date'] = el => { if (el.value) { L.vDay = el.value; L.vFilt = 'all'; saveL(); } };
+ACT['v-day'] = el => { const v = el.dataset.v, k = v === 'today' ? today() : addDays(vDayNow(), +v); if (k > today()) return false; L.vDay = k; L.vMon = monthKey(k); L.vFilt = 'all'; saveL(); };
+ACT['v-pick'] = el => { L.vDay = el.dataset.k; L.vMon = monthKey(el.dataset.k); L.vFilt = 'all'; saveL(); };
 INPUT['v-search'] = el => { L.vq = el.value; saveL(); render(false); };
 
 VIEWS.vault = {
   html() {
-    const k = L.vDay || today(), mode = L.vMode || 'day';
-    const f = firstDay(), span = diffDays(today(), f) + 1;
-    let total = 0; for (const id in S.recs) if (!S.recs[id].del) total++;
-    let right;
-    if (mode === 'search') {
-      const q = (L.vq || '').trim(), res = q.length >= 2 ? searchAll(q) : [];
-      right = `<input class="search wide" id="vSearch" data-in="v-search" value="${esc(L.vq || '')}" placeholder="Search everything — tasks, lines, sessions, money, goals…" autocomplete="off" autofocus>
-        <div class="list" data-scroll="vsearch">${q.length < 2 ? empty('Type at least two letters.') : res.map(r => `<button class="sres" data-act="v-pick" data-k="${r.k}"><span class="sd">${fmtDate(r.k)}</span><b>${esc(r.text)}</b><small>${VKINDS[r.kind]}${r.sub ? ' · ' + esc(r.sub) : ''}</small></button>`).join('') || empty('Nothing found.')}</div>`;
+    const k = vDayNow(), q = (L.vq || '').trim(), view = L.vView || 'month', mk = vMon(), [y, m] = mk.split('-').map(Number), nowM = monthKey(today());
+    let main, head;
+    if (q.length >= 2) {
+      const res = searchAll(q), cnt = {}; res.forEach(r => { cnt[r.kind] = (cnt[r.kind] || 0) + 1; }); const kf = cnt[L.vKind] ? L.vKind : '', l = kf ? res.filter(r => r.kind === kf) : res, by = {};
+      l.forEach(r => { const a = r.k.slice(0, 7); (by[a] = by[a] || []).push(r); });
+      const mark = s => { const i = s.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length)); };
+      head = `<div class="tph"><h2>“${esc(q)}”</h2><span class="meta">${res.length === 150 ? 'first 150 results' : plural(res.length, 'result')}</span></div><div class="tags">${Object.keys(cnt).map(c => `<button class="tg ${kf === c ? 'on' : ''}" data-act="v-kind" data-v="${c}">${VKINDS[c]} ${cnt[c]}</button>`).join('')}</div>`;
+      main = `<div class="list" data-scroll="vres">${Object.keys(by).map(a => `<div class="gl"><b>${MON[+a.slice(5) - 1]} ${a.slice(0, 4)}</b></div>${by[a].map(r => `<button class="vr ${r.k === k ? 'sel' : ''}" data-act="v-pick" data-k="${r.k}"><span class="vr-d"><b>${+r.k.slice(8)}</b>${DAY3[parseKey(r.k).getDay()]}</span><i class="k-${r.kind}"></i><span class="vr-t"><b>${mark(r.text)}</b><small>${VKINDS[r.kind]}${r.sub ? ' · ' + esc(r.sub) : ''}</small></span></button>`).join('')}`).join('') || empty('Nothing found. Try a shorter word.')}</div>`;
     } else {
-      right = `<div class="vhead"><button class="ic" data-act="v-day" data-v="-1" aria-label="Previous day">‹</button><div class="vt"><b>${k === today() ? 'Today' : relDay(k) === fmtDate(k, { day: false }) ? DAYS[parseKey(k).getDay()] : relDay(k)}</b><span>${fmtDate(k, { year: true })}</span></div><button class="ic" data-act="v-day" data-v="1" aria-label="Next day">›</button><input type="date" data-ch="v-date" value="${k}" aria-label="Go to date"></div>
-        <div class="list" data-scroll="vday">${recallHtml(k)}</div>`;
+      head = `<div class="mnv">${view === 'galaxy' ? `<h2>${plural(diffDays(today(), firstDay()) + 1, 'day')}</h2>` : `<button class="ic" data-act="v-step" data-v="-1" aria-label="Earlier">‹</button><h2>${view === 'year' ? y : MON[m - 1] + ' ' + y}</h2><button class="ic" data-act="v-step" data-v="1" ${(view === 'year' ? String(y) >= nowM.slice(0, 4) : mk >= nowM) ? 'disabled' : ''} aria-label="Later">›</button>${k !== today() || mk !== nowM ? '<button class="ic" data-act="v-step" data-v="0">Today</button>' : ''}`}</div>
+        <div class="daynav"><select class="tsel" data-ch="v-layer" aria-label="What the brightness shows" title="What the brightness shows">${LAYERS.map(([i, l]) => `<option value="${i}" ${(L.vLayer || 'all') === i ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="segs">${[['month', 'Month'], ['year', 'Year'], ['galaxy', 'Galaxy']].map(([v, l]) => `<button class="seg ${view === v ? 'on' : ''}" data-act="v-view" data-v="${v}">${l}</button>`).join('')}</div></div>`;
+      main = view === 'galaxy' ? '<div class="gx"><canvas id="galaxy"></canvas><div class="gtip" id="gtip"></div></div>' : view === 'year' ? vaultYear(y) : vaultMonth(mk);
+      if (view !== 'galaxy') main += `<div class="vleg"><span class="vlh">quiet <i style="--a:.08"></i><i style="--a:.25"></i><i style="--a:.45"></i><i style="--a:.7"></i> full</span>${view === 'month' ? ['task', 'focus', 'habit', 'journal', 'body', 'money', 'deadline', 'goal'].map(z => `<span><i class="k-${z}"></i>${VKINDS[z]}</span>`).join('') : ''}</div>`;
     }
-    return `<div class="vault-page">
-      <section class="card v-galaxy">
-        <div class="ch"><h2>Your galaxy</h2><div class="daynav"><span class="meta">${plural(span, 'day')} · ${num(total)} things</span><select class="tsel" data-ch="v-layer" aria-label="What the stars show">${LAYERS.map(([i, l]) => `<option value="${i}" ${(L.vLayer || 'all') === i ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
-        <div class="gx"><canvas id="galaxy"></canvas><div class="gtip" id="gtip"></div></div>
-        <div class="glegend"><span><i class="s1"></i>quiet day</span><span><i class="s3"></i>busy day</span><span><i class="sl"></i>has a journal line</span><span><i class="st"></i>today</span><span><i class="ss"></i>selected</span></div>
-      </section>
-      <section class="card v-recall">
-        <div class="ch"><div class="segs"><button class="seg ${mode === 'day' ? 'on' : ''}" data-act="v-mode" data-v="day">Recall a day</button><button class="seg ${mode === 'search' ? 'on' : ''}" data-act="v-mode" data-v="search">Search</button></div><div class="daynav">${mode === 'day' ? `${k !== today() ? '<button class="link" data-act="v-day" data-v="today">Today</button>' : ''}<button class="ic" data-act="v-random" title="Jump to a random day">Surprise me</button>${k <= today() && isVis('journal') ? `<button class="ic" data-act="j-edit" data-k="${k}">Edit day</button>` : ''}` : ''}</div></div>
-        ${right}
-      </section>
+    return `<div class="vp">
+      <section class="card vp-s"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="vSearch" data-quick data-in="v-search" value="${esc(L.vq || '')}" placeholder="Find anything you ever wrote down: a task, a sentence, a purchase, a session…" autocomplete="off" aria-label="Search everything">${q ? '<button class="ic" data-act="v-clear">Clear</button>' : ''}<label class="vp-d">Go to <input type="date" data-ch="v-date" value="${k}" max="${today()}" aria-label="Go to date"></label></section>
+      <section class="card vp-m"><div class="ch">${head}</div>${main}</section>
+      <section class="card vp-r">${vaultDay(k)}${memories(k)}${k <= today() && isVis('journal') ? `<button class="btn" data-act="j-edit" data-k="${k}">${R('day:' + k) ? 'Edit this day in the journal' : 'Write something about this day'}</button>` : ''}</section>
     </div>`;
-  },
-  mount(v, anim) {
+  },  mount(v, anim) {
     const cv = $('#galaxy', v), tip = $('#gtip', v); if (!cv) return;
     drawGalaxy(cv, anim);
     if (cv._on) return; cv._on = 1;
@@ -218,7 +258,7 @@ VIEWS.vault = {
       tip.style.left = s.x + 'px'; tip.style.top = s.y + 'px'; tip.classList.add('on');
     });
     cv.addEventListener('mouseleave', () => tip.classList.remove('on'));
-    cv.addEventListener('click', e => { const s = galaxyHit(e); if (s) { L.vDay = s.k; L.vMode = 'day'; L.vFilt = 'all'; saveL(); render(false); } });
+    cv.addEventListener('click', e => { const s = galaxyHit(e); if (s) { L.vDay = s.k; L.vMon = monthKey(s.k); L.vFilt = 'all'; saveL(); render(false); } });
   }
 };
 let galRz; addEventListener('resize', () => { clearTimeout(galRz); galRz = setTimeout(() => { const cv = $('#galaxy'); if (cv) drawGalaxy(cv, false); }, 150); });

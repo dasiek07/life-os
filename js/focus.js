@@ -142,7 +142,7 @@ function timerBlock(size) {
     mode: `<div class="segs"><button class="seg ${T.mode === 'up' ? 'on' : ''}" data-act="tm-mode" data-v="up" title="Counts up until you stop">Stopwatch</button><button class="seg ${T.mode === 'down' ? 'on' : ''}" data-act="tm-mode" data-v="down" title="Counts down and saves by itself">Timer</button></div>`,
     lens: T.mode === 'down' ? `<div class="modes row4">${SET().lens.map(m => `<button class="mode ${T.m === m ? 'on' : ''}" data-act="tm-len" data-m="${m}" data-v="${m}">${m} min</button>`).join('')}</div>` : '',
     ring: `<div class="fring ${size}"><svg viewBox="0 0 120 120"><circle class="ftrk" cx="60" cy="60" r="54"/><circle class="fprg" data-tm="ring" data-c="${c}" cx="60" cy="60" r="54" style="stroke-dasharray:${c};stroke-dashoffset:${c * (1 - ringPart())}"/></svg><div class="fread"><div class="ftime" data-tm="time">${pad2t(shownSec())}</div><div class="fstate" data-tm="state"></div></div></div>`,
-    label: `<input class="tm-label" id="tmLabel${size}" data-in="tm-label" list="tmTasks" value="${esc(T.label || '')}" placeholder="What exactly? (optional)" autocomplete="off"><datalist id="tmTasks">${opts}</datalist>`,
+    label: `<input class="tm-label" id="tmLabel${size}" data-in="tm-label" list="tmTasks${size}" value="${esc(T.label || '')}" placeholder="What exactly? (optional)" autocomplete="off"><datalist id="tmTasks${size}">${opts}</datalist>`,
     btns: `<button class="btn primary" data-tm="go" data-act="tm-go">Start</button>${active() ? `<button class="btn" data-act="tm-stop">${T.brk ? 'End break' : 'Stop &amp; save'}</button>${T.brk ? '' : '<button class="btn ghost" data-act="tm-reset" title="Throw this block away">Discard</button>'}` : ''}`,
   };
 }

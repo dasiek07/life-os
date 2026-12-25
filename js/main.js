@@ -41,8 +41,9 @@ addEventListener('keydown', e => {
   const i = '12345678'.indexOf(e.key);
   if (i >= 0) { const t = visTabs()[i]; if (t) go(t[0]); e.preventDefault(); return; }
   if (e.key === '/') { e.preventDefault(); qbOpen(); return; }
+  if (route === 'vault' && e.key.startsWith('Arrow') && vaultArrow(e.key)) { e.preventDefault(); return; }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const b = $(`#view [data-act$="-day"][data-v="${e.key === 'ArrowLeft' ? -1 : 1}"],#view [data-act=m-month][data-v="${e.key === 'ArrowLeft' ? -1 : 1}"]`); if (b && !b.disabled) { e.preventDefault(); b.click(); } return; }
-  if (route === 'tasks' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { const l = $$('.tkl .task'), i = l.findIndex(t => t.classList.contains('sel')), t = l[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, l.length - 1)]; e.preventDefault(); if (t) { t.click(); const n = $('.tkl .task.sel'); if (n) n.scrollIntoView({ block: 'nearest' }); } return; }
+  if (route === 'tasks' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); taskArrow(e.key === 'ArrowDown' ? 1 : -1); return; }
   if (e.key === 'n' || e.key === 'N') { const q = $('#view [data-quick]'); if (q) { q.focus(); e.preventDefault(); } return; }
   if (e.key === ' ' && route === 'focus') { e.preventDefault(); tmToggle(); render(false); }
 });
@@ -70,17 +71,15 @@ const doIntro = firstOpen && SET().intro && SET().motion === 'full' && !matchMed
 if (!doIntro) $('#intro').classList.add('off');
 render(true);
 if (doIntro) introPlay();
-// get the other tabs ready while nothing is happening, so the first click on them is quick
-visTabs().filter(t => t[0] !== route).forEach((t, i) => setTimeout(() => { if (!document.hidden) document.createElement('template').innerHTML = VIEWS[t[0]].html(); }, 3200 + i * 350));
-Sync.init();
+if (doIntro) setTimeout(() => Sync.init(), 4600); else Sync.init();
 let lastMin = nowMin(), lastDay = today();
 setInterval(() => {
   tmTick();
   const m = nowMin();
   if (today() !== lastDay) { lastDay = today(); lastMin = m; autoTx(); softRender(); }
-  else if (m !== lastMin) { lastMin = m; if (route === 'today' || route === 'focus') softRender(); else paintHeader(); }
+  else if (m !== lastMin) { lastMin = m; if (document.body.classList.contains('booting') || introOn) { /* the page is on its way in */ } else if (route === 'today' || route === 'focus') softRender(); else paintHeader(); }
 }, 250);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 setInterval(checkVersion, 5 * 60000); setTimeout(checkVersion, 8000);
 addEventListener('pagehide', () => { flushLater(); persist(); saveLNow(); });
-if (DEMO) setTimeout(() => toast('Demo mode Â· nine months of sample data'), 700);
+if (DEMO) setTimeout(() => toast('Demo mode: nine months of sample data'), 700);

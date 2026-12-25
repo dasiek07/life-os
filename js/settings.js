@@ -28,7 +28,12 @@ ACT['pref-l'] = el => { const f = el.dataset.f, v = el.dataset.v, a = SET()[f]; 
 ACT['tab-vis'] = el => { setSet({ tabs: tabList().map(([i, on]) => i === el.dataset.v ? [i, on ? 0 : 1] : [i, on]) }); };
 ACT['tab-move'] = el => { const l = tabList(), i = l.findIndex(t => t[0] === el.dataset.v), j = i + (+el.dataset.d); if (j < 0 || j >= l.length) return false; [l[i], l[j]] = [l[j], l[i]]; setSet({ tabs: l }); };
 DROP.tabs = (id, to) => { if (id === to) return; const l = tabList(), a = l.findIndex(t => t[0] === id), b = l.findIndex(t => t[0] === to), [x] = l.splice(a, 1); l.splice(b, 0, x); setSet({ tabs: l }); };
-ACT['look-reset'] = () => { const f = {}; ['theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro'].forEach(k => { f[k] = DEF_SET[k]; }); setSet(f); toast('Look is back to the original'); };
+// everything that is about looks, as it is in the original
+const LOOK0 = () => { const f = {}; ['theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'bgs', 'stars', 'shoot', 'motion', 'intro', 'bfont', 'dens', 'tabst', 'head', 'trans', 'ringw'].forEach(k => { f[k] = DEF_SET[k]; }); return f; };
+const PRESETS = [['Original', {}], ['Deep space', { theme: 'midnight', acc: 'sky', bg: 'warp', stars: 145, tabst: 'glow' }], ['Northern lights', { acc: 'mint', bg: 'aurora', bgp: 160, cards: 'glass' }], ['Paper', { theme: 'graphite', acc: 'sand', font: 'serif', bfont: 'serif', cards: 'solid', bg: 'none', rad: 'soft', tabst: 'line' }], ['Terminal', { acc: 'mint', font: 'mono', bfont: 'mono', rad: 'sharp', cards: 'line', bg: 'web', tabst: 'line' }], ['Candle', { theme: 'warm', acc: 'gold', font: 'serif', bg: 'drift', bgs: 50, shoot: 0 }], ['Quiet', { theme: 'graphite', bg: 'still', cards: 'solid', dens: 'airy', trans: 'fade', head: 'slim', shoot: 0 }]];
+ACT['look-reset'] = () => { setSet(LOOK0()); toast('Look is back to the original'); };
+ACT['look-set'] = el => { const was = { ...SET() }, p = PRESETS[+el.dataset.v]; setSet({ ...LOOK0(), ...p[1], size: was.size, motion: was.motion, intro: was.intro }); toast(p[0], () => { setSet(was); render(false); }); };
+CHANGE.accx = el => { setSet({ accx: el.value, acc: 'own' }); };
 INPUT['ft-name'] = el => later('ft' + el.dataset.id, () => { const v = el.value.trim().slice(0, 24); if (v) setSet({ ftypes: ftypes().map(t => t.id === el.dataset.id ? { ...t, n: v } : t) }); });
 ACT['ft-del'] = el => {
   const id = el.dataset.id, t = typeOf(id), n = all('sess').filter(x => x.cat === id).length;
@@ -49,20 +54,41 @@ const SEC = {
       ${id === 'today' ? '<span class="always">always on</span>' : sw(on, `data-act="tab-vis" data-v="${id}"`, 'Show ' + TABN[id])}</div>`).join('')}</div>
     ${opt('Open the app on', '', `<select class="nin" data-ch="pref-s" data-f="start"><option value="last" ${SET().start === 'last' ? 'selected' : ''}>Where I left off</option>${visTabs().map(([id, n]) => `<option value="${id}" ${SET().start === id ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
     ${opt('Demo switch in the top bar', 'Turn it off when you no longer need it. You can still start the demo under Your data.', tog('demoBtn', 'Demo switch'))}`,
-  look: () => `<h3>Look</h3>
+  look: () => `<h3>Look</h3><div class="sth">Ready-made looks</div>
+    <div class="presets">${PRESETS.map(([n, f], i) => { const g = { ...LOOK0(), ...f }, on = Object.keys(g).filter(k => !['size', 'motion', 'intro'].includes(k)).every(k => String(SET()[k]) === String(g[k])); return `<button class="prs ${on ? 'on' : ''}" data-act="look-set" data-v="${i}" style="--a:${g.acc === 'own' ? g.accx : ACCS[g.acc]};--b:${{ black: '#08080c', graphite: '#1b1b1f', midnight: '#0a1022', warm: '#17110c' }[g.theme]}"><i></i><b>${n}</b></button>`; }).join('')}</div>
+    <div class="sth">Colour</div>
     ${opt('Theme', '', pick('theme', [['black', 'Black'], ['graphite', 'Graphite'], ['midnight', 'Midnight'], ['warm', 'Warm']]))}
-    ${opt('Highlight', 'Buttons, progress and the open tab', `<div class="swatches">${Object.entries(ACCS).map(([v, c]) => `<button class="swc ${SET().acc === v ? 'on' : ''}" style="--c:${c}" data-act="pref" data-f="acc" data-v="${v}" aria-label="${v}" title="${v[0].toUpperCase() + v.slice(1)}"></button>`).join('')}</div>`)}
-    ${opt('Background', '', pick('bg', [['drift', 'Nebula'], ['aurora', 'Aurora'], ['warp', 'Fly'], ['web', 'Constellations'], ['still', 'Still'], ['none', 'Plain']]))}
-    ${opt('Background strength', '', pick('bgp', [[60, 'Subtle'], [100, 'Normal'], [160, 'Strong']]))}
+    ${opt('Highlight', 'Buttons, progress and the open tab. The last one is your own colour.', `<div class="swatches">${Object.entries(ACCS).map(([v, c]) => `<button class="swc ${SET().acc === v ? 'on' : ''}" style="--c:${c}" data-act="pref" data-f="acc" data-v="${v}" aria-label="${v}" title="${v[0].toUpperCase() + v.slice(1)}"></button>`).join('')}<label class="swc own ${SET().acc === 'own' ? 'on' : ''}" style="--c:${liftHex(SET().accx)}" title="Your own colour"><input type="color" data-ch="accx" value="${SET().accx}" aria-label="Your own colour"></label></div>`)}
+    <div class="sth">Background</div>
+    ${opt('Scene', '', pick('bg', [['drift', 'Nebula'], ['aurora', 'Aurora'], ['warp', 'Fly'], ['web', 'Constellations'], ['still', 'Still'], ['none', 'Plain']]))}
+    ${opt('Strength', '', pick('bgp', [[60, 'Subtle'], [100, 'Normal'], [160, 'Strong']]))}
+    ${opt('Speed', '', pick('bgs', [[50, 'Slow'], [100, 'Normal'], [220, 'Fast']]))}
+    ${opt('Stars', '', pick('stars', [[35, 'Few'], [100, 'Normal'], [145, 'Many']]))}
+    ${opt('Shooting stars', '', tog('shoot', 'Shooting stars'))}
+    <div class="sth">Shapes and letters</div>
     ${opt('Cards', '', pick('cards', [['glass', 'Glass'], ['solid', 'Solid'], ['line', 'Outline']]))}
     ${opt('Corners', '', pick('rad', [['round', 'Round'], ['soft', 'Soft'], ['sharp', 'Sharp']]))}
+    ${opt('Spacing', 'Space inside and between the cards', pick('dens', [['tight', 'Tight'], ['normal', 'Normal'], ['airy', 'Airy']]))}
     ${opt('Heading font', '', pick('font', [['grotesk', 'Grotesk'], ['inter', 'Inter'], ['serif', 'Serif'], ['mono', 'Mono']]))}
+    ${opt('Text font', '', pick('bfont', [['inter', 'Inter'], ['system', 'Windows'], ['serif', 'Serif'], ['mono', 'Mono']]))}
     ${opt('Size', 'Large needs a big window, or it stays normal', pick('size', [[90, 'Small'], [100, 'Normal'], [110, 'Large']]))}
+    <div class="sth">Top of the page</div>
+    ${opt('Header', 'Slim is one line without the boxes, so the pages get more room', pick('head', [['full', 'Full'], ['slim', 'Slim'], ['off', 'Hidden']]))}
+    ${opt('Tabs', '', pick('tabst', [['pill', 'Pill'], ['line', 'Underline'], ['glow', 'Glow']]))}
+    <div class="sth">Movement</div>
     ${opt('Animations', 'Calm keeps only short fades', pick('motion', [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']]))}
-    ${opt('Start animation', '', `<button class="pill" data-act="intro-play">Play</button>${tog('intro', 'Start animation')}`)}
+    ${opt('Changing tabs', '', pick('trans', [['rise', 'Rise'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['fade', 'Fade'], ['none', 'Instant']]))}
+    ${opt('Start animation', 'Click or press a key to skip it', `<button class="pill" data-act="intro-play">Play</button>${pick('intro', [[1, 'Full'], [2, 'Short'], [0, 'Off']])}`)}
     <button class="link" data-act="look-reset">Back to the original look</button>`,
-  today: () => `<h3>Today</h3><p class="hint">Your day always stays in the middle.</p>
-    ${opt('Cards around it', '', chips('home', [['tasks', 'Tasks'], ['dl', 'Deadlines'], ['focus', 'Focus']]))}
+  today: () => `<h3>Today</h3><p class="hint">Your day always stays in the middle.</p><div class="sth">The ring</div>
+    ${opt('Names of your blocks', '', pick('ringl', [['around', 'Around the ring'], ['list', 'List beside it'], ['off', 'Only when I point']]))}
+    ${opt('Thickness', '', pick('ringw', [['slim', 'Slim'], ['normal', 'Normal'], ['bold', 'Bold']]))}
+    ${opt('In the middle', '', pick('ringc', [['clock', 'Clock'], ['left', 'Time left today'], ['focus', 'Focus today']]))}
+    ${opt('At the top of the ring', '', pick('ringt', [['mid', 'Midnight'], ['noon', 'Noon']]))}
+    <div class="sth">Around it</div>
+    ${opt('Mood and energy under the ring', '', tog('hcheck', 'Mood and energy'))}
+    ${opt('Numbers under the ring', 'Four or five look best', chips('hstats', Object.entries(HSTN)))}
+    ${opt('Cards at the sides', '', chips('home', [['tasks', 'Tasks'], ['dl', 'Deadlines'], ['focus', 'Focus']]))}
     ${opt('Boxes in the top right', 'Click one in the header to jump to it', chips('tiles', [['tasks', 'Tasks today'], ['focus', 'Focus today'], ['next', 'Next up'], ['due', 'Due soon'], ['habits', 'Habits'], ['water', 'Water'], ['money', 'Balance'], ['streak', 'Journal streak']]))}
     ${opt('Your name', 'You can also click it in the header', `<input class="nin wide" data-in="set-f" data-f="name" value="${esc(SET().name)}" placeholder="Wanderer" autocomplete="off">`)}`,
   focus: () => `<h3>Focus</h3><div class="opt col"><div><b>Types of work</b><small>What you want to see on the timeline. Rename freely, old blocks follow.</small></div>
@@ -77,6 +103,7 @@ const SEC = {
   log: () => `<h3>Body &amp; Journal</h3>
     ${opt('Body cards', '', chips('insts', [['water', 'Water'], ['sleep', 'Sleep'], ['steps', 'Steps'], ['weight', 'Weight'], ['energy', 'Energy']]))}
     ${opt('Water goal', 'ml a day', numIn('waterGoal', 'min="250" step="250"'))}${opt('Sleep goal', 'Hours', numIn('sleepGoal', 'min="4" max="12" step="0.5"'))}${opt('Steps goal', 'A day', numIn('stepsGoal', 'min="1000" step="500"'))}
+    ${opt('Year in moods', '', pick('yview', [['wheel', 'Ring of light'], ['grid', 'Grid']]))}
     ${opt('Question of the day', 'Shown above your journal line', tog('prompts', 'Question of the day'))}
     <div class="opt col"><div><b>Journal tags</b><small>Separate them with commas</small></div><textarea class="nin area" rows="2" data-ch="set-tags" aria-label="Journal tags">${esc(SET().jtags.join(', '))}</textarea></div>
     ${opt('Currency', 'For the Money tab', `<input class="nin" data-in="set-f" data-f="currency" value="${esc(SET().currency)}" maxlength="4" autocomplete="off">`)}`,

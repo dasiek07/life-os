@@ -73,51 +73,73 @@ DRAWERS.plan = (id, k) => {
   </div>`;
 };
 
-/* ---------- orbit dial ---------- */
-const C0 = 200, ang = m => m / 1440 * Math.PI * 2 - Math.PI / 2, pt = (r, a) => [C0 + Math.cos(a) * r, C0 + Math.sin(a) * r];
+/* ---------- the ring: a whole day as a circle ---------- */
+let ro = 0; // turns the ring so that noon is on top, only while the Today ring is drawn
+const C0 = 200, ang = m => (m + ro) / 1440 * Math.PI * 2 - Math.PI / 2, pt = (r, a) => [C0 + Math.cos(a) * r, C0 + Math.sin(a) * r];
 function arc(r, m1, m2) {
   if (m2 - m1 >= 1439) m2 = m1 + 1439;
   const a1 = ang(m1), a2 = ang(m2), [x1, y1] = pt(r, a1), [x2, y2] = pt(r, a2), large = (m2 - m1) > 720 ? 1 : 0;
   return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
 }
 let hoverEv = null;
+const RINGW = { slim: [17, 11], normal: [24, 17], bold: [30, 23] }, RP = 167, RF = 138; // plan band, focus band
+const noonTop = () => SET().ringt === 'noon' ? 720 : 0;
 // where on the ring is the pointer? (quarter hours)
-function dialMin(el, e) { const r = el.getBoundingClientRect(), a = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) + Math.PI / 2; return Math.round(((a + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 96) % 96 * 15; }
+function dialMin(el, e) { const r = el.getBoundingClientRect(), a = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) + Math.PI / 2; return (Math.round(((a + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 96) * 15 + 1440 - noonTop()) % 1440; }
+const evState = (e, k, nm) => e.done ? 'past' : k !== today() ? (k < today() ? 'past' : 'future') : nm >= e.b ? 'past' : nm >= e.a ? 'now' : 'future';
 function dialSVG(k) {
-  const nm = nowMin(), isToday = k === today(), blocks = blocksFor(k), R1 = 154;
+  const nm = nowMin(), isToday = k === today(), blocks = blocksFor(k), [wp, wf] = RINGW[SET().ringw] || RINGW.normal;
   let s = '';
-  for (let h = 0; h < 24; h++) {
-    const a = ang(h * 60), major = h % 6 === 0, [x1, y1] = pt(major ? 182 : 188, a), [x2, y2] = pt(196, a);
-    s += `<line class="tick ${major ? 'h' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
-    if (major) { const [lx, ly] = pt(172, a); s += `<text class="hl" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}">${pad(h)}</text>`; }
+  for (let q = 0; q < 48; q++) {
+    const h = q / 2, a = ang(h * 60), mj = h % 3 === 0, [x1, y1] = pt(mj ? 186 : h % 1 ? 191.5 : 189, a), [x2, y2] = pt(194, a);
+    s += `<line class="tick ${mj ? 'h' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+    if (mj) { const [lx, ly] = pt(114, a); s += `<text class="hl ${h % 6 ? 'sm' : ''}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}">${pad(h)}</text>`; }
   }
-  s += `<circle class="track" cx="200" cy="200" r="${R1}" stroke-width="14"/>`;
+  s += `<circle class="track" cx="200" cy="200" r="${RP}" stroke-width="${wp}"/><circle class="track" cx="200" cy="200" r="${RF}" stroke-width="${wf}"/>`;
+  // the part of the day that is over is a little lighter
+  if (isToday && nm > 1) s += `<path class="gone" d="${arc(RP, 0, nm)}" stroke-width="${wp}"/><path class="gone" d="${arc(RF, 0, nm)}" stroke-width="${wf}"/>`;
   blocks.forEach(e => {
-    const st = !isToday ? (k < today() ? 'past' : 'future') : nm >= e.b ? 'past' : nm >= e.a ? 'now' : 'future';
-    s += `<path class="ev ${st} ${e.kind === 'task' ? 'tk' : ''} ${hoverEv === e.id ? 'hi' : ''}" data-ev="${e.id}" data-kind="${e.kind}" data-act="block-open" data-id="${e.id}" d="${arc(R1, e.a, Math.max(e.b, e.a + 8))}" stroke-width="14"><title>${esc(e.s + '–' + e.e + ' ' + e.n)}</title></path>`;
+    s += `<path class="ev ${evState(e, k, nm)} ${e.kind === 'task' ? 'tk' : ''} ${hoverEv === e.id ? 'hi' : ''}" data-ev="${e.id}" data-kind="${e.kind}" data-act="block-open" data-id="${e.id}" d="${arc(RP, e.a + 1.5, Math.max(e.b - 1.5, e.a + 9))}" stroke-width="${wp - 4}"/>`;
   });
-  // what really happened: focus sessions on the inner ring
-  s += `<circle class="track" cx="200" cy="200" r="136" stroke-width="6"/>`;
+  // what really happened: focus sessions on the inner band, one colour per type of work
   sessOn(k).forEach(x => {
     const ty = typeOf(x.cat);
-    segsOf(x).forEach(g => { const [m1, m2] = span(g, k); s += `<path class="fs" style="stroke:${ty.c}" data-act="sess-open" data-id="${x.id}" data-s="${g[0]}" d="${arc(136, m1, Math.min(1439, Math.max(m1 + 4, m2)))}" stroke-width="6"><title>${esc(`${hm(x.start)}–${hm(endOf(x))} ${ty.n}${x.label ? ' · ' + x.label : ''}`)}</title></path>`; });
+    segsOf(x).forEach((g, i) => { const [m1, m2] = span(g, k); s += `<path class="fs ${hoverEv === 's' + x.id ? 'hi' : ''}" style="stroke:${ty.c}" data-ev="s${x.id}" data-act="sess-open" data-id="${x.id}" data-s="${i}" d="${arc(RF, m1, Math.min(1439, Math.max(m1 + 5, m2)))}" stroke-width="${wf - 3}"/>`; });
   });
-  if (isToday) liveSegs().filter(g => keyOf(g[0]) === k).forEach(g => { const [m1, m2] = span(g, k); s += `<path class="fs live" d="${arc(136, m1, Math.max(m1 + 3, m2))}" stroke-width="6"/>`; });
-  s += `<circle class="track" cx="200" cy="200" r="124" stroke-width="2"/>`;
-  if (isToday && nm > 1) s += `<path class="prog" d="${arc(124, 0, nm)}" stroke-width="2"/>`;
+  if (isToday) liveSegs().filter(g => keyOf(g[0]) === k).forEach(g => { const [m1, m2] = span(g, k); s += `<path class="fs live" style="stroke:${typeOf(T.cat).c}" d="${arc(RF, m1, Math.max(m1 + 4, m2))}" stroke-width="${wf - 3}"/>`; });
   if (isToday) {
-    const an = ang(nm), [hx1, hy1] = pt(124, an), [hx2, hy2] = pt(198, an), [dx, dy] = pt(R1, an);
-    s += `<line class="hand" x1="${hx1.toFixed(1)}" y1="${hy1.toFixed(1)}" x2="${hx2.toFixed(1)}" y2="${hy2.toFixed(1)}"/>`;
-    s += `<circle class="nowdot" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="5"/>`;
+    const an = ang(nm), [hx1, hy1] = pt(RF - wf / 2 - 3, an), [hx2, hy2] = pt(195, an), [dx, dy] = pt(195, an);
+    s += `<line class="hand" x1="${hx1.toFixed(1)}" y1="${hy1.toFixed(1)}" x2="${hx2.toFixed(1)}" y2="${hy2.toFixed(1)}"/><circle class="nowdot" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="4.5"/>`;
   }
   return s;
 }
 // the moving parts are separate layers, so the ring itself is never repainted
-const dialOrbits = (k, r = 154) => { const [x, y] = pt(r, ang(nowMin())); return `<i class="oring o1"></i><i class="oring o2"></i><i class="osat s1" data-v="-3" data-h="1"></i><i class="osat s2" data-v="6" data-h="1"></i>${k === today() ? `<i class="ohalo" data-h="${nowMin()}${r}" style="--x:${((x - 200) / 4).toFixed(2)};--y:${((y - 200) / 4).toFixed(2)}"></i>` : ''}`; };
+const dialOrbits = (k, r = 195) => { const [x, y] = pt(r, ang(nowMin())); return `<i class="oring o1"></i><i class="oring o2"></i><i class="osat s1" data-v="-3" data-h="1"></i><i class="osat s2" data-v="6" data-h="1"></i>${k === today() ? `<i class="ohalo" data-h="${nowMin()}|${r}|${ro}" style="--x:${((x - 200) / 4).toFixed(2)};--y:${((y - 200) / 4).toFixed(2)}"></i>` : ''}`; };
+
+/* names around the ring: each one sits next to its own block, pushed apart when it gets crowded */
+let ringPx = 0;
+function ringNames(k) {
+  const nm = nowMin(), d = ringPx || 520, gap = 39 / d, lim = .5 - 15 / d, side = [[], []];
+  blocksFor(k).forEach(e => { const a = ang((e.a + Math.min(e.b, 1440)) / 2), c = Math.cos(a), y = Math.sin(a) * .5; side[c >= 0 ? 0 : 1].push({ e, a, y0: y, y: clamp(y, -lim, lim) }); });
+  let lines = '', html = '';
+  side.forEach((l, sd) => {
+    const max = Math.max(1, Math.floor(2 * lim / gap) + 1);
+    l.sort((a, b) => a.y0 - b.y0);
+    while (l.length > max) { const i = l.findIndex(x => evState(x.e, k, nm) === 'past'); l.splice(i < 0 ? l.length - 1 : i, 1); }
+    for (let i = 1; i < l.length; i++) l[i].y = Math.max(l[i].y, l[i - 1].y + gap);
+    if (l.length && l[l.length - 1].y > lim) { l[l.length - 1].y = lim; for (let i = l.length - 2; i >= 0; i--) l[i].y = Math.min(l[i].y, l[i + 1].y - gap); }
+    l.forEach(({ e, a, y }) => {
+      const x = Math.sqrt(Math.max(0, .525 * .525 - y * y)) + .012, s = sd ? -1 : 1, st = evState(e, k, nm), [ax, ay] = pt(197, a);
+      lines += `<path class="lead ${st}" d="M${ax.toFixed(1)} ${ay.toFixed(1)}L${(200 + s * (x - .008) * 400).toFixed(1)} ${(200 + y * 400).toFixed(1)}"/>`;
+      html += `<button class="rl ${sd ? 'l' : 'r'} ${st} ${hoverEv === e.id ? 'hi' : ''}" style="--x:${x.toFixed(4)};--y:${y.toFixed(4)}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}" title="${esc(`${e.s}–${e.e} ${e.n}`)}"><b>${e.s}${st === 'now' ? ' · now' : e.kind === 'task' ? (e.done ? ' ✓' : ' · task') : ''}</b><span>${esc(e.n)}</span></button>`;
+    });
+  });
+  return { lines, html };
+}
 function centerText(k) {
   const nm = nowMin(), blocks = blocksFor(k), hov = hoverEv && blocks.find(b => b.id === hoverEv);
   if (hov) return [`${hov.s} – ${hov.e}`, hov.n];
-  if (k !== today()) return ['', blocks.length ? plural(blocks.length, 'block') : 'Nothing planned'];
+  if (hoverEv && hoverEv[0] === 's') { const x = R(hoverEv.slice(1)); if (x && x.type === 'sess') return [`${hm(x.start)} – ${hm(endOf(x))} · ${dur(x.min)}`, typeOf(x.cat).n + (x.label ? ': ' + x.label : '')]; }
   const now = blocks.find(e => nm >= e.a && nm < e.b && !e.done), next = blocks.find(e => e.a > nm);
   if (now) return [`Now · ${dur(now.b - nm)} left`, now.n];
   if (next) return [`Next · in ${dur(next.a - nm)}`, next.n];
@@ -129,31 +151,54 @@ function paintCenter() {
 }
 function setHover(id) {
   if (hoverEv === id) return; hoverEv = id;
-  $$('#dial .ev').forEach(p => p.classList.toggle('hi', p.dataset.ev === id));
-  $$('#planList .blk').forEach(c => c.classList.toggle('hi', c.dataset.ev === id));
+  $$('#dial [data-ev]').forEach(p => p.classList.toggle('hi', p.dataset.ev === id));
+  $$('.h-orbit .rl, #planList .blk').forEach(c => c.classList.toggle('hi', c.dataset.ev === id));
   paintCenter();
 }
-function orbitCard() {
-  const k = today(), n = new Date(), blocks = blocksFor(k), nm = nowMin();
-  const left = blocks.filter(e => e.b > nm && !e.done).length, [lab, sub] = centerText(k);
-  const focusMin = sessOn(k).reduce((a, x) => a + x.min, 0);
-  const list = blocks.map(e => {
-    const st = nm >= e.b || e.done ? 'past' : nm >= e.a ? 'now' : '';
-    return `<button class="blk ${st} ${e.kind === 'task' ? 'tk' : ''}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}"><b>${e.s}–${e.e}${e.rep && e.rep !== 'once' ? ' <i title="Repeats">↻</i>' : ''}${e.kind === 'task' ? ` <i>${e.done ? '✓ task' : 'task'}</i>` : ''}</b><span>${esc(e.n)}</span></button>`;
-  }).join('') || `<div class="empty">No plan yet. Add the first block below${planFor(addDays(k, -7)).some(p => p.date === addDays(k, -7)) ? ' or' : '.'}</div>${planFor(addDays(k, -7)).some(p => p.date === addDays(k, -7) && p.rep === 'once') ? '<button class="btn" data-act="plan-copy">Copy the same day last week</button>' : ''}`;
-  return `<section class="card h-orbit">
-    <div class="ch"><h2>Your day</h2><span class="meta">${left ? plural(left, 'block') + ' left' : 'nothing left'} · ${dur(focusMin)} focused</span></div>
-    <div class="orbit-body">
-      <div class="dial-wrap" data-drop="task-dial">${dialOrbits(k)}<svg class="dial" id="dial" viewBox="0 0 400 400">${dialSVG(k)}</svg>
-        <div class="dial-center"><div class="dc-time" id="dcTime">${pad(n.getHours())}:${pad(n.getMinutes())}</div><div class="dc-label" id="dcLabel">${esc(lab)}</div><div class="dc-sub" id="dcSub">${esc(sub)}</div></div>
-      </div>
-      <div class="plan-list" id="planList" data-scroll="plan">${list}</div>
-    </div>
-    <div class="legend"><span><i class="lg-plan"></i>Plan</span><span><i class="lg-task"></i>Timed task</span><span><i class="lg-focus"></i>Focus done</span></div>
-    <form class="adder" data-form="plan-add"><input id="inPlan" placeholder="Add a block… e.g. 14:00–15:30 Gym · add “daily” or “weekdays” to repeat" autocomplete="off"><button class="plus" aria-label="Add block">+</button></form>
-  </section>`;
+// time that is still free today, up to 22:00
+function freeLeft() { const nm = nowMin(), end = 1320, b = blocksFor(today()).filter(e => !e.done); let n = 0; for (let m = Math.max(nm, 420); m < end; m += 5) if (!b.some(e => m >= e.a && m < e.b)) n += 5; return n; }
+const HST = {
+  free: k => ({ b: dur(freeLeft()), s: 'free until 22:00' }),
+  left: () => { const l = 1440 - nowMin(); return { b: dur(l), s: 'left today', p: 100 - l / 14.4 }; },
+  focus: k => { const m = minOn(k), g = SET().focusGoal; return { b: dur(m), s: g ? 'of ' + dur(g) + ' focus' : 'focused', p: g ? m / g * 100 : null, go: 'focus' }; },
+  week: k => { let m = 0; const ws = weekStart(k); for (let i = 0; i < 7; i++) m += minOn(addDays(ws, i)); return { b: dur(m), s: 'focus this week', go: 'focus' }; },
+  streak: () => ({ b: plural(checkStreak(), 'day'), s: 'journal streak', go: 'journal' }),
+  water: k => { const g = SET().waterGoal, w = DAY(k).water || 0; return { b: num(w) + ' ml', s: 'tap to add 250', p: g ? w / g * 100 : null, act: 'data-act="water" data-d="250"' }; },
+  sleep: k => { const h = DAY(k).sleepH; return { b: h ? dec(h, 1) + ' h' : '—', s: 'slept', p: h ? h / SET().sleepGoal * 100 : null, go: 'body' }; },
+  goal: () => { const g = activeGoals()[0]; return g ? { b: goalP(g) + '%', s: g.n, p: goalP(g), go: 'goals' } : { b: '—', s: 'no goal yet', go: 'goals' }; },
+};
+const HSTN = { free: 'Free time', left: 'Day left', habits: 'Habits', streak: 'Journal streak', focus: 'Focus today', week: 'Focus this week', water: 'Water', sleep: 'Sleep', goal: 'Nearest goal' };
+function handStrip(k) {
+  const st = SET(), d = DAY(k), out = [];
+  if (st.hcheck) out.push(`<div class="hs hs-mood"><small>${d.mood != null ? 'Feeling ' + MOODS[d.mood].toLowerCase() : 'How are you?'}</small><div class="mm">${[0, 1, 2, 3, 4].map(i => `<button class="${d.mood === i ? 'on' : ''}" data-act="mood" data-k="${k}" data-v="${i}" title="${MOODS[i]}" aria-label="Mood: ${MOODS[i]}">${moon(MOON_F[i], 24)}</button>`).join('')}</div></div>
+    <div class="hs hs-en"><small>${d.energy ? 'Energy: ' + ENERGY[d.energy - 1].toLowerCase() : 'Energy'}</small><div class="ee">${[1, 2, 3, 4, 5].map(i => `<button class="${d.energy >= i ? 'lit' : ''}" style="--h:${30 + i * 14}%" data-act="day-scale" data-k="${k}" data-f="energy" data-v="${i}" title="${ENERGY[i - 1]}" aria-label="Energy: ${ENERGY[i - 1]}"></button>`).join('')}</div></div>`);
+  st.hstats.forEach(id => {
+    if (id === 'habits') { const hs = habits(); if (!hs.length) return; const n = hs.filter(h => h.days && h.days[k]).length; out.push(`<div class="hs hs-hab"><small>Habits ${n} of ${hs.length}</small><div class="hh">${hs.slice(0, 7).map(h => `<button class="${h.days && h.days[k] ? 'on' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${k}" data-tip="${esc(h.n)}" aria-label="${esc(h.n)}">${esc(h.n[0] || '·')}</button>`).join('')}</div></div>`); return; }
+    const f = HST[id]; if (!f) return; const x = f(k);
+    out.push(`<button class="hs" ${x.act || (x.go && isVis(x.go) ? `data-act="go" data-v="${x.go}"` : 'data-act="noop"')}><b>${esc(x.b)}</b><small>${esc(x.s)}</small>${x.p != null ? `<i style="width:${clamp(x.p, 0, 100).toFixed(1)}%"></i>` : ''}</button>`);
+  });
+  return out.length ? `<div class="hst">${out.join('')}</div>` : '';
 }
-
+function orbitCard() {
+  const k = today(), n = new Date(), blocks = blocksFor(k), nm = nowMin(), st = SET(); ro = noonTop();
+  const left = blocks.filter(e => e.b > nm && !e.done).length, [lab, sub] = centerText(k), focusMin = minOn(k), list = st.ringl === 'list', names = st.ringl === 'around' ? ringNames(k) : { lines: '', html: '' };
+  const last = addDays(k, -7), copy = !blocks.length && planFor(last).some(p => p.date === last && p.rep === 'once');
+  const by = {}; sessOn(k).forEach(x => { by[x.cat] = (by[x.cat] || 0) + x.min; });
+  const big = st.ringc === 'left' ? dur(1440 - nm) : st.ringc === 'focus' ? dur(focusMin) : `${pad(n.getHours())}:${pad(n.getMinutes())}`;
+  const html = `<section class="card h-orbit">
+    <div class="ch"><h2>Your day</h2><span class="meta">${left ? plural(left, 'block') + ' left' : 'nothing left'} · ${dur(focusMin)} focused</span></div>
+    <div class="orbit-body ${list ? 'wl' : ''} ${st.ringl === 'off' ? 'nl' : ''}"><div class="rw" id="ringBox">
+      <div class="dial-wrap" data-drop="task-dial">${dialOrbits(k)}<svg class="dial" id="dial" viewBox="0 0 400 400">${dialSVG(k)}${names.lines}</svg>
+        <div class="dial-center"><div class="dc-time ${st.ringc === 'clock' ? '' : 'w'}" id="dcTime">${big}</div>${st.ringc === 'left' ? '<small class="dc-u">left today</small>' : st.ringc === 'focus' ? '<small class="dc-u">focused</small>' : ''}<div class="dc-label" id="dcLabel">${esc(lab)}</div><div class="dc-sub" id="dcSub">${esc(sub)}</div>${active() && !T.brk ? `<div class="dc-live" style="--c:${typeOf(T.cat).c}"><i></i>${esc(typeOf(T.cat).n)} ${dur(elapsed() / 60000)}</div>` : ''}</div>
+      </div>${names.html}</div>
+      ${list ? `<div class="plan-list" id="planList" data-scroll="plan">${blocks.map(e => `<button class="blk ${evState(e, k, nm).replace('future', '')} ${e.kind === 'task' ? 'tk' : ''}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}"><b>${e.s}–${e.e}${e.rep && e.rep !== 'once' ? ' <i title="Repeats">↻</i>' : ''}${e.kind === 'task' ? ` <i>${e.done ? '✓ task' : 'task'}</i>` : ''}</b><span>${esc(e.n)}</span></button>`).join('') || empty('No plan yet.')}</div>` : ''}
+    </div>
+    <div class="legend"><span><i class="lg-plan"></i>Plan</span>${Object.keys(by).sort((a, b) => by[b] - by[a]).slice(0, 5).map(c => `<span><i style="background:${typeOf(c).c}"></i>${esc(typeOf(c).n)} ${dur(by[c])}</span>`).join('') || '<span><i class="lg-focus"></i>Focus sessions</span>'}${copy ? '<button class="link" data-act="plan-copy">Copy the plan from last week</button>' : ''}</div>
+    ${handStrip(k)}
+    <form class="adder" data-form="plan-add"><input id="inPlan" placeholder="Add a block… e.g. 14:00–15:30 Gym · add “daily” to repeat" autocomplete="off"><button class="plus" aria-label="Add block">+</button></form>
+  </section>`;
+  ro = 0; return html;
+}
 /* ---------- deadlines ---------- */
 const openDl = () => all('dl').filter(d => !d.done).sort((a, b) => a.d.localeCompare(b.d));
 function dlRow(d) {
@@ -250,10 +295,14 @@ VIEWS.today = {
     </div>`;
   },
   mount(v) {
-    ['#dial', '#planList'].forEach(sel => {
-      const el = $(sel, v); if (!el || el._on) return; el._on = 1;
-      el.addEventListener('pointerover', e => { const t = e.target.closest('[data-ev]'); setHover(t ? t.dataset.ev : null); });
-      el.addEventListener('pointerleave', () => setHover(null));
-    });
+    const box = $('.h-orbit', v); if (!box) return;
+    if (!box._on) {
+      box._on = 1;
+      box.addEventListener('pointerover', e => { const t = e.target.closest('[data-ev]'); setHover(t ? t.dataset.ev : null); });
+      box.addEventListener('pointerleave', () => setHover(null));
+    }
+    // names are spaced by the real size of the ring, so place them again once when it changes
+    const px = Math.round($('.dial-wrap', box).offsetWidth);
+    if (px && Math.abs(px - ringPx) > 6) { ringPx = px; if (SET().ringl === 'around') { patch(v, VIEWS.today.html()); } }
   }
 };
