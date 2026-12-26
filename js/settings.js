@@ -83,6 +83,7 @@ const SEC = {
   today: () => `<h3>Today</h3><p class="hint">Your day always stays in the middle.</p>${opt('Timetable', 'Bring your classes in from an .ics file, for example from USOSweb', '<button class="btn" data-act="tt-open">Import timetable</button>')}<div class="sth">The ring</div>
     ${opt('Names of your blocks', '', pick('ringl', [['around', 'Around the ring'], ['list', 'List beside it'], ['off', 'Only when I point']]))}
     ${opt('Thickness', '', pick('ringw', [['slim', 'Slim'], ['normal', 'Normal'], ['bold', 'Bold']]))}
+    ${opt('Colours of your blocks', 'Open a block to give it a colour of your own', pick('ringk', [['soft', 'Soft'], ['vivid', 'Vivid'], ['mono', 'White']]))}
     ${opt('In the middle', '', pick('ringc', [['clock', 'Clock'], ['left', 'Time left today'], ['focus', 'Focus today']]))}
     ${opt('At the top of the ring', '', pick('ringt', [['mid', 'Midnight'], ['noon', 'Noon']]))}
     <div class="sth">Around it</div>

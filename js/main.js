@@ -38,7 +38,7 @@ addEventListener('keydown', e => {
   if (tour) { if (e.key === 'Escape') tourEnd(); else if (e.key === 'ArrowRight') tourGo(1); else if (e.key === 'ArrowLeft' && tour.i) tourGo(-1); return; }
   if (e.key === 'Escape') { if (dg) { dragEnd(e, false); return; } if (drawer) { closeDrawer(); return; } if (isTyping()) document.activeElement.blur(); return; }
   if (isTyping() || e.ctrlKey || e.metaKey || e.altKey || drawer) return;
-  const i = '12345678'.indexOf(e.key);
+  const i = '123456789'.indexOf(e.key);
   if (i >= 0) { const t = visTabs()[i]; if (t) go(t[0]); e.preventDefault(); return; }
   if (e.key === '/') { e.preventDefault(); qbOpen(); return; }
   if (route === 'vault' && e.key.startsWith('Arrow') && vaultArrow(e.key)) { e.preventDefault(); return; }

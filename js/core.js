@@ -87,10 +87,10 @@ function gc(s) { const lim = Date.now() - 120 * 864e5; for (const k in s.recs) {
 /* settings + day records */
 const DEF_SET = {
   name: '', waterGoal: 2000, sleepGoal: 8, stepsGoal: 8000, currency: 'PLN', opening: 0,
-  tabs: [['today', 1], ['tasks', 1], ['focus', 1], ['goals', 1], ['journal', 1], ['vault', 1], ['money', 0], ['body', 0]], start: 'last', demoBtn: 1,
+  tabs: [['today', 1], ['days', 1], ['tasks', 1], ['focus', 1], ['goals', 1], ['journal', 1], ['vault', 1], ['money', 0], ['body', 0]], start: 'last', demoBtn: 1,
   theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', bgp: 100, motion: 'full', intro: 1,
   accx: '#9fd8ff', bfont: 'inter', dens: 'normal', tabst: 'pill', head: 'full', trans: 'rise', stars: 100, bgs: 100, shoot: 1,
-  moodc: 'moon', yview: 'wheel', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1,
+  moodc: 'moon', yview: 'wheel', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', ringk: 'soft', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1,
   home: ['tasks', 'dl', 'focus'], tiles: ['tasks', 'focus', 'next', 'due'],
   ftypes: [{ id: 'study', n: 'Study' }, { id: 'code', n: 'Coding' }, { id: 'build', n: 'Project' }, { id: 'read', n: 'Reading' }, { id: 'admin', n: 'Admin' }, { id: 'other', n: 'Other' }],
   ftint: 'quiet', focusGoal: 120, lens: [25, 50, 90], breakMin: 5, autoBreak: 0, sound: 1,
@@ -98,7 +98,7 @@ const DEF_SET = {
   jtags: ['study', 'work', 'sport', 'friends', 'family', 'rest', 'creative', 'outside', 'sick', 'travel', 'love', 'stress'],
 };
 // the demo keeps your tabs and look, everything else in it is made up
-const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'moodc', 'yview', 'ringw', 'ringl', 'ringc', 'ringt', 'hstats', 'hcheck'];
+const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'moodc', 'yview', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck'];
 const OLD_TABS = '[["today",1],["tasks",1],["focus",1],["money",1],["journal",1],["vault",1],["goals",0],["body",0]]';
 if (DEMO) try { const r = JSON.parse(localStorage.getItem(KEY)).recs.settings || {}, f = {}; LOOK.forEach(k => { if (r[k] != null) f[k] = r[k]; }); S.recs.settings = { ...f, id: 'settings', type: 'set', u: 1 }; } catch (e) {}
 const SET = () => ({ ...DEF_SET, ...(R('settings') || {}) });
@@ -108,10 +108,10 @@ function setDay(k, f) { put({ ...DAY(k), ...f, id: 'day:' + k, type: 'day', date
 
 /* ---------- registries ---------- */
 const VIEWS = {}, DRAWERS = {}, ACT = {}, FORM = {}, INPUT = {}, CHANGE = {}, DROP = {};
-const TABN = { today: 'Today', tasks: 'Tasks', focus: 'Focus', goals: 'Goals', body: 'Body', money: 'Money', journal: 'Journal', vault: 'Vault' };
-const TABD = { today: 'your day at a glance', tasks: 'everything to do', focus: 'what you did, from when to when', goals: 'goals and habits', body: 'water, sleep, steps, workouts', money: 'spending and budget', journal: 'mood and one line a day', vault: 'every day you lived, searchable' };
+const TABN = { today: 'Today', days: 'Days', tasks: 'Tasks', focus: 'Focus', goals: 'Goals', body: 'Body', money: 'Money', journal: 'Journal', vault: 'Vault' };
+const TABD = { today: 'your day at a glance', days: 'the ring of any day, past or future', tasks: 'everything to do', focus: 'what you did, from when to when', goals: 'goals and habits', body: 'water, sleep, steps, workouts', money: 'spending and budget', journal: 'mood and one line a day', vault: 'every day you lived, searchable' };
 // someone who never changed the tabs gets the new starting set
-function tabList() { const st = SET().tabs || [], l = (JSON.stringify(st) === OLD_TABS ? DEF_SET.tabs : st).filter(t => TABN[t[0]]).map(t => [t[0], t[0] === 'today' ? 1 : t[1]]); DEF_SET.tabs.forEach(t => { if (!l.some(x => x[0] === t[0])) l.push([t[0], 0]); }); return l; }
+function tabList() { const st = SET().tabs || [], l = (JSON.stringify(st) === OLD_TABS ? DEF_SET.tabs : st).filter(t => TABN[t[0]]).map(t => [t[0], t[0] === 'today' ? 1 : t[1]]); DEF_SET.tabs.forEach((t, i) => { if (!l.some(x => x[0] === t[0])) l.splice(i, 0, [...t]); }); return l; }
 const visTabs = () => tabList().filter(t => t[1]).map(t => [t[0], TABN[t[0]]]);
 const isVis = id => tabList().some(t => t[0] === id && t[1]);
 let route = (location.hash || '').slice(1);

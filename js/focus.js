@@ -279,9 +279,9 @@ function parseLog(str, k) {
   const label = w.join(' ');
   return { a, b, cat: cat || typeFor(label) || T.cat || (ftypes()[0] || {}).id || '', label };
 }
-INPUT['log-preview'] = el => { const p = parseLog(el.value, fDay()), x = el.form.nextElementSibling; x.innerHTML = !el.value.trim() ? '' : p ? `<span class="pc">${fromMin(p.a)}–${fromMin(p.b)}</span><span class="pc"><i class="tdot" style="--c:${typeOf(p.cat).c}"></i> ${esc(typeOf(p.cat).n)}</span>${p.label ? `<span class="pc">${esc(p.label)}</span>` : ''}` : '<span class="pc">Start with a time: 9-10:30 or 45m</span>'; };
+INPUT['log-preview'] = el => { const p = parseLog(el.value, el.form.dataset.k || fDay()), x = el.form.nextElementSibling; x.innerHTML = !el.value.trim() ? '' : p ? `<span class="pc">${fromMin(p.a)}–${fromMin(p.b)}</span><span class="pc"><i class="tdot" style="--c:${typeOf(p.cat).c}"></i> ${esc(typeOf(p.cat).n)}</span>${p.label ? `<span class="pc">${esc(p.label)}</span>` : ''}` : '<span class="pc">Start with a time: 9-10:30 or 45m</span>'; };
 FORM['log-add'] = f => {
-  const i = f.querySelector('input'), k = fDay(), p = parseLog(i.value, k); if (!i.value.trim()) return false;
+  const i = f.querySelector('input'), k = f.dataset.k || fDay(), p = parseLog(i.value, k); if (!i.value.trim()) return false;
   if (!p) { toast('Start with a time, like 9-10:30 or 45m'); return false; }
   const r = addManual(k, p.a, p.b, p.label, p.cat); if (!r) return false;
   i.value = ''; f.nextElementSibling.innerHTML = ''; toast(`${dur(p.b > p.a ? r.min : p.b + 1440 - p.a)} of ${typeOf(p.cat).n} added`);
@@ -349,20 +349,20 @@ function focusHead(k, v) {
   return `<div class="ch"><div class="segs">${[['day', 'Day'], ['week', 'Week']].map(([i, l]) => `<button class="seg ${v === i ? 'on' : ''}" data-act="f-view" data-v="${i}">${l}</button>`).join('')}</div>
     <div class="daynav"><button class="ic" data-act="f-day" data-v="-1" aria-label="Earlier">‹</button><b>${wk ? `${fmtDate(ws, { day: false })} – ${fmtDate(addDays(ws, 6), { day: false })}` : relDay(k)}</b><button class="ic" data-act="f-day" data-v="1" ${(wk ? addDays(ws, 6) >= today() : k >= today()) ? 'disabled' : ''} aria-label="Later">›</button>${k !== today() ? '<button class="ic" data-act="f-day" data-v="0">Today</button>' : ''}${wk ? '<button class="ic" data-act="f-copy" data-v="copy" title="Copy this week as text">Copy</button>' : ''}</div></div>`;
 }
-function focusLog(k) {
+function focusLog(k, days) {
   const l = sessOn(k), sum = minOn(k), out = []; let prev = null;
   l.forEach(x => {
     const a = minOf(x.start), gap = prev == null ? 0 : a - prev, t = typeOf(x.cat), e = endOf(x);
     if (gap >= 20) out.push(`<button class="gap" data-act="f-gap" data-k="${k}" data-s="${prev}" data-v="${a}" title="Fill this gap"><i></i><em>${dur(gap)} free · fill in</em><i></i></button>`);
-    out.push(`<div class="row lrow" data-act="sess-open" data-id="${x.id}" style="--c:${t.c}"><span class="lt"><b>${hm(x.start)}</b><small>${hm(e)}</small></span><i class="lb"></i><span class="t">${esc(x.label || t.n)}<small>${x.label ? esc(t.n) : ''}${x.note ? (x.label ? ' · ' : '') + esc(x.note.slice(0, 60)) : ''}</small></span><b>${dur(x.min)}</b><button class="x" data-act="sess-del" data-id="${x.id}" aria-label="Delete block">×</button></div>`);
+    out.push(`<div class="row lrow" ${days ? `data-ev="s${x.id}"` : ''} data-act="sess-open" data-id="${x.id}" style="--c:${t.c}"><span class="lt"><b>${hm(x.start)}</b><small>${hm(e)}</small></span><i class="lb"></i><span class="t">${esc(x.label || t.n)}<small>${x.label ? esc(t.n) : ''}${x.note ? (x.label ? ' · ' : '') + esc(x.note.slice(0, 60)) : ''}</small></span><b>${dur(x.min)}</b><button class="x" data-act="sess-del" data-id="${x.id}" aria-label="Delete block">×</button></div>`);
     prev = keyOf(e) === k ? Math.max(prev || 0, minOf(e)) : 1440;
   });
   if (k === today() && active() && !T.brk) { const t = typeOf(T.cat); out.push(`<div class="row lrow now" style="--c:${t.c}"><span class="lt"><b>${hm((T.segs[0] || [T.seg])[0])}</b><small>now</small></span><i class="lb"></i><span class="t">${esc(T.label || t.n)}<small>${T.label ? esc(t.n) : T.run ? 'running' : 'paused'}</small></span><b data-tm="time">${pad2t(shownSec())}</b></div>`); }
   const ty = byType(l);
-  return `<section class="card fx-r"><div class="ch"><h2>Log</h2><span class="meta">${l.length ? `${plural(l.length, 'block')} · ${dur(sum)}` : relDay(k)}</span></div>
+  return `<section class="card fx-r ${days ? 'dy-l' : ''}"><div class="ch"><h2>${days ? 'Focus log' : 'Log'}</h2><span class="meta">${l.length ? `${plural(l.length, 'block')} · ${dur(sum)}` : relDay(k)}</span></div>
     ${ty.length ? `<div class="shr">${ty.map(x => `<i style="flex:${x.v};background:${x.t.c}" data-tip="${esc(`${x.t.n}: ${dur(x.v)}`)}"></i>`).join('')}</div><div class="shl">${ty.slice(0, 4).map(x => `<span><i class="tdot" style="--c:${x.t.c}"></i>${esc(x.t.n)} ${Math.round(x.v / sum * 100)}%</span>`).join('')}</div>` : ''}
-    <div class="list" data-scroll="flog">${out.reverse().join('') || empty(k === today() ? 'Tap a type on the left to start. Every block lands here with its start and end.' : 'Nothing tracked. Add it below, or drag around the ring.')}</div>
-    <form class="adder" data-form="log-add"><input id="qLog" data-quick data-in="log-preview" placeholder="Forgot one? 9-10:30 study integrals" autocomplete="off"><button class="plus" aria-label="Add block">+</button></form><div class="qprev"></div></section>`;
+    <div class="list" data-scroll="${days ? 'dlog' : 'flog'}">${(days ? out : out.reverse()).join('') || empty(days ? (k > today() ? 'This day is still ahead. Your focus sessions will show up here.' : k === today() ? 'Nothing tracked yet today.' : 'Nothing was tracked.') : k === today() ? 'Tap a type on the left to start. Every block lands here with its start and end.' : 'Nothing tracked. Add it below, or drag around the ring.')}</div>
+    ${days && k > today() ? '' : `<form class="adder" data-form="log-add" ${days ? `data-k="${k}"` : ''}><input id="${days ? 'dyLog' : 'qLog'}" ${days ? '' : 'data-quick'} data-in="log-preview" placeholder="Forgot one? 9-10:30 study integrals" autocomplete="off"><button class="plus" aria-label="Add block">+</button></form><div class="qprev"></div>`}</section>`;
 }
 function focusWeek(k) {
   const ws = weekStart(k), ks = [...Array(7)].map((_, i) => addDays(ws, i)), lo = HOURS0(ks), l = ks.flatMap(sessOn), past = ks.filter(d => d <= today()), pv = past.flatMap(d => sessOn(addDays(d, -7)));
