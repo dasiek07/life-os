@@ -2,15 +2,34 @@
 /* ==========================================================================
    DEMO MODE — nine months of believable sample data, built in memory.
    Nothing here is ever saved or synced: core.js skips every write while DEMO
-   is on, and sync.js never connects. Turning it off reloads the real data.
+   is on, and sync.js stands still. Turning it off reads the real data again.
    ========================================================================== */
 ACT['demo-toggle'] = () => {
   flushLater(); persist(); saveLNow();
   try { DEMO ? localStorage.removeItem(DEMO_KEY) : localStorage.setItem(DEMO_KEY, '1'); } catch (e) { toast('Could not switch demo mode on this device'); return false; }
   document.body.classList.add('leaving');
-  setTimeout(() => location.reload(), 180);
+  setTimeout(() => { demoSwap(!DEMO); requestAnimationFrame(() => document.body.classList.remove('leaving')); }, 190);
   return false;
 };
+// Change the data under the page without loading the page again, so the music plays on.
+// Your own data is already saved at this point; the demo is thrown away when it ends.
+const swapIn = (o, f) => { Object.keys(o).forEach(k => Reflect.deleteProperty(o, k)); return Object.assign(o, f); };
+function demoSwap(on) {
+  flushLater(); persist(); saveLNow(); // anything typed in the last moment still belongs to the side being left
+  if (zenOn) zenExit(); if (drawer) closeDrawer(); if (tour) tourEnd();
+  [Sync.t, stT, lsT].forEach(clearTimeout); toastUndo = null; $('#toast').classList.remove('on'); DEMO = on;
+  let s = null, l = null; if (!on) try { s = JSON.parse(localStorage.getItem(KEY)); l = JSON.parse(localStorage.getItem(LKEY)); } catch (e) {}
+  S = s && s.v === 5 && s.recs ? s : { v: 5, recs: {} }; idx = null; if (on) demoLook();
+  swapIn(L, l || {}); if (!L.dev) L.dev = uid();
+  L.timer = swapIn(T, L.timer && L.timer.segs ? { ...L.timer } : { mode: 'up', m: 25, run: false, seg: 0, segs: [], brk: false, label: '', cat: '', taskId: '' });
+  yCache = { sig: '', grid: '' }; galSig = []; gz = { s: 1, x: 0, y: 0 }; hoverEv = null; dyK = ''; tkDay = ''; tkSkip = 0; ywK = ''; lookSig = '';
+  seed(); idx = null; ver++; autoTx(); if (!on) tmCatchUp(); Object.values(panes).forEach(p => { p.at = ''; p.v = -1; });
+  const db = $('#demoBtn'); db.classList.toggle('on', on); db.setAttribute('aria-checked', on);
+  if (route !== 'settings' && !isVis(route)) route = 'today'; if (location.hash !== '#' + route) history.replaceState(null, '', '#' + route);
+  render(true);
+  if (on) Sync.status = 'demo'; else if (!Sync.client) { Sync.status = 'local'; Sync.init(); } else { Sync.status = Sync.user ? 'synced' : 'local'; Sync.pull(); }
+  Sync.paint(); setRefresh(); lastSec = -1; paintTimer(); toast(on ? 'Demo mode: nine months of sample data' : 'Your own data is back');
+}
 
 function demoSeed() {
   let sd = 20260;

@@ -114,6 +114,7 @@ DRAWERS.cat = id => {
 };
 INPUT['tx-search'] = el => { L.txq = el.value; saveL(); render(false); };
 
+const catCol = n => { const i = cats().findIndex(c => c.n === n); return (pcols() || PCOLS.soft)[(i < 0 ? 8 : i) % 10]; };
 VIEWS.money = {
   html() {
     const m = curMonth(), isNow = m === monthKey(today()), c = cur(), list = monthTx(m);
@@ -129,7 +130,7 @@ VIEWS.money = {
     const shown = list.filter(t => !q || ((t.note || '') + ' ' + t.cat + ' ' + t.amt).toLowerCase().includes(q)).sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
     const byDay = {}; shown.forEach(t => { (byDay[t.date] = byDay[t.date] || []).push(t); });
     const txHtml = Object.keys(byDay).sort().reverse().map(d => `<div class="grp"><div class="gl">${relDay(d)}</div>${byDay[d].map(t =>
-      `<button class="row txr ${t.kind}" data-act="tx-open" data-id="${t.id}"><span class="t">${esc(t.note || t.cat)}${t.sub && R(t.sub) ? ' <em class="inl">↻</em>' : ''}<small>${esc(t.note ? t.cat : t.kind === 'in' ? 'Income' : '')}</small></span><b>${t.kind === 'in' ? '+' : t.kind === 'adj' ? (t.amt >= 0 ? '+' : '−') : '−'}${dec(Math.abs(t.amt))}</b></button>`).join('')}</div>`).join('')
+      `<button class="row txr ${t.kind}" style="--c:${t.kind === 'out' ? catCol(t.cat) : t.kind === 'in' ? '#a3c78f' : '#8f929d'}" data-act="tx-open" data-id="${t.id}"><span class="t">${esc(t.note || t.cat)}${t.sub && R(t.sub) ? ' <em class="inl">↻</em>' : ''}<small>${esc(t.note ? t.cat : t.kind === 'in' ? 'Income' : '')}</small></span><b>${t.kind === 'in' ? '+' : t.kind === 'adj' ? (t.amt >= 0 ? '+' : '−') : '−'}${dec(Math.abs(t.amt))}</b></button>`).join('')}</div>`).join('')
       || empty(q ? 'Nothing matches.' : `No transactions in ${monthName(m)}.`);
     const bal = balance();
     return `<div class="money-page">
@@ -147,14 +148,14 @@ VIEWS.money = {
         <div class="ch"><h2>Add</h2><div class="segs"><button class="seg ${kind === 'out' ? 'on' : ''}" data-act="m-kind" data-v="out">Expense</button><button class="seg ${kind === 'in' ? 'on' : ''}" data-act="m-kind" data-v="in">Income</button></div></div>
         <form class="txform" data-form="tx-add">
           <div class="amt"><input id="txAmt" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Amount"><em>${esc(c)}</em></div>
-          ${kind === 'out' ? `<div class="catpick">${cs.map((x, i) => `<label><input type="radio" name="txc" ${(cs.some(z => z.n === L.txCat) ? x.n === L.txCat : i === 0) ? 'checked' : ''} value="${esc(x.n)}"><span>${esc(x.n)}</span></label>`).join('')}</div>` : ''}
+          ${kind === 'out' ? `<div class="catpick">${cs.map((x, i) => `<label><input type="radio" name="txc" ${(cs.some(z => z.n === L.txCat) ? x.n === L.txCat : i === 0) ? 'checked' : ''} value="${esc(x.n)}"><span style="--c:${catCol(x.n)}">${esc(x.n)}</span></label>`).join('')}</div>` : ''}
           <datalist id="txNotes">${kind === 'out' ? [...new Set(txs().filter(t => t.kind === 'out' && t.note).sort((a, b) => b.date.localeCompare(a.date)).map(t => t.note))].slice(0, 25).map(n => `<option value="${esc(n)}">`).join('') : ''}</datalist><input id="txNote" list="txNotes" data-in="tx-guess" placeholder="${kind === 'out' ? 'What was it? (optional)' : 'From? e.g. scholarship'}" autocomplete="off">
           <div class="frow"><input id="txDate" type="date" value="${today()}" aria-label="Date"><button class="btn primary">${kind === 'out' ? 'Add expense' : 'Add income'}</button></div>
         </form>
       </section>
       <section class="card m-budget">
         <div class="ch"><h2>Budget</h2><span class="meta">${dec(out, 0)} of ${dec(lim, 0)} ${esc(c)}</span></div>
-        <div class="list" data-scroll="budget">${cs.map(x => { const s = spentIn(m, x.n), p = x.limit ? s / x.limit * 100 : 0; return `<button class="bud ${p > 100 ? 'over' : ''}" data-act="cat-open" data-id="${x.id}"><span>${esc(x.n)}</span><b>${dec(s, 0)}<small> / ${dec(x.limit || 0, 0)}</small></b><i><i style="width:${Math.min(100, p)}%"></i></i></button>`; }).join('') || empty('Add a category below.')}</div>
+        <div class="list" data-scroll="budget">${cs.map(x => { const s = spentIn(m, x.n), p = x.limit ? s / x.limit * 100 : 0; return `<button class="bud ${p > 100 ? 'over' : ''}" style="--c:${catCol(x.n)}" data-act="cat-open" data-id="${x.id}"><span>${esc(x.n)}</span><b>${dec(s, 0)}<small> / ${dec(x.limit || 0, 0)}</small></b><i><i style="width:${Math.min(100, p)}%"></i></i></button>`; }).join('') || empty('Add a category below.')}</div>
         <form class="adder" data-form="cat-add"><input id="catName" placeholder="New category" autocomplete="off"><input id="catLim" type="text" inputmode="decimal" placeholder="limit" aria-label="Monthly limit"><button class="plus" aria-label="Add category">+</button></form>
       </section>
       <section class="card m-chart">

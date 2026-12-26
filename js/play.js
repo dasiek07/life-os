@@ -17,8 +17,8 @@ const snd = (n, a) => { sndN++; AU.play(n, a); };
   const e0 = dragEnd; dragEnd = (e, ok) => { const was = dg && dg.g, t = dg && dg.t; e0(e, ok); if (was) snd(ok && t ? 'drop' : 'off'); };
   const s0 = tmStart; tmStart = (...a) => { snd('start'); return s0(...a); };
   chime = () => AU.play('end', null, true);
-  const GO = new Set(['go', 'noop', 'settings-open', 'mus', 'lang', 'au-t', 'au-try', 'intro-play']);
-  const TICK = /^(task-toggle|t-done|tk-done|dl-done|goal-done|ms-toggle|sub-toggle|habit-day)$/;
+  const GO = new Set(['go', 'noop', 'settings-open', 'mus', 'lang', 'au-t', 'au-style', 'au-skip', 'au-kit', 'intro-play']);
+  const TICK = /^(task-toggle|tk-done|dl-done|goal-done|ms-toggle|sub-toggle|habit-day)$/;
   const plain = (n, el, on, r) => {
     const v = +((el.dataset || {}).v);
     if (TICK.test(n)) { snd(on ? 'undo' : 'done'); if (!on && r) burst(r); }
@@ -46,17 +46,22 @@ function burst(r) {
 /* ---------- music in the header ---------- */
 const auRow = (k, v, l, s) => `<div class="aur"><button class="sw" role="switch" data-act="au-t" data-f="${k}" aria-label="${l}"><i></i></button><span>${l}</span><input class="rng" type="range" min="0" max="100" data-in="au" data-f="${v}" aria-label="${s}"></div>`;
 ACT.mus = () => { AU.set('music', AU.P.music ? 0 : 1); snd(AU.P.music ? 'on' : 'off'); return false; };
-ACT['au-t'] = el => { const k = el.dataset.f; if (AU.P[k]) snd('off'); AU.set(k, AU.P[k] ? 0 : 1); if (AU.P[k]) snd('on'); return false; };
-ACT['au-try'] = () => { [['tab', 1], ['add'], ['done']].forEach(([n, a], i) => setTimeout(() => AU.play(n, a, true), i * 480)); return false; };
+ACT['au-t'] = el => { const k = el.dataset.f; if (AU.P[k]) snd('off'); AU.set(k, AU.P[k] ? 0 : 1); if (AU.P[k]) snd('on'); if (k === 'auto') setRefresh(); return false; };
+// choosing a style also means you want to hear it
+ACT['au-style'] = el => { const v = el.dataset.v; AU.P.auto = 0; AU.set('style', v); if (!AU.P.music) AU.set('music', 1); snd('tap'); setRefresh(); return false; };
+ACT['au-skip'] = el => { const l = Object.keys(STYLES), i = l.indexOf(AU.now), v = l[(i + (+el.dataset.v) + l.length) % l.length]; return ACT['au-style']({ dataset: { v } }); };
+CHANGE['au-sel'] = el => { AU.set(el.dataset.f, el.value); setRefresh(); return false; };
+ACT['au-kit'] = el => { const f = el.dataset.f; AU.set(f, el.dataset.v); (f === 'kit' ? [['tap'], ['tab', 1], ['open']] : [['add'], ['done']]).forEach(([n, a], i) => setTimeout(() => AU.play(n, a, true), 30 + i * 380)); setRefresh(); return false; };
 ACT.lang = el => { if (el.dataset.v !== LANG) setLang(el.dataset.v || (PL ? 'en' : 'pl')); return false; };
 let auT = 0;
 INPUT.au = el => { AU.set(el.dataset.f, +el.value); if (el.dataset.f === 'svol') { clearTimeout(auT); auT = setTimeout(() => AU.play('tap', 0, true), 90); } };
 function auPaint() {
   $$('[data-act="au-t"]').forEach(b => { const on = !!AU.P[b.dataset.f]; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-  $$('.rng').forEach(i => { const v = AU.P[i.dataset.f]; if (+i.value !== v) i.value = v; i.style.setProperty('--v', v + '%'); });
+  $$('.rng[data-in=au]').forEach(i => { const v = AU.P[i.dataset.f]; if (+i.value !== v) i.value = v; i.style.setProperty('--v', v + '%'); });
+  const ms = $('#musNow'); if (ms) { ms.textContent = STYLES[AU.now].n; $('#musWhy').textContent = AU.P.auto ? 'by the time of day' : ''; } $$('.mst').forEach(b => { b.classList.toggle('now', b.dataset.v === AU.now); b.classList.toggle('live', AU.on); });
   const m = $('#musBtn'); m.classList.toggle('on', !!AU.P.music); m.classList.toggle('live', AU.on); m.setAttribute('aria-checked', !!AU.P.music);
 }
-$('#musPop').innerHTML = auRow('music', 'vol', 'Music', 'Music volume') + auRow('sfx', 'svol', 'Sound effects', 'Effects volume') + '<button class="link" data-act="settings-open" data-sec="sound">More in Settings</button>';
+$('#musPop').innerHTML = '<div class="mnow"><button class="ic" data-act="au-skip" data-v="-1" aria-label="Previous style">‹</button><div><b id="musNow"></b><small id="musWhy"></small></div><button class="ic" data-act="au-skip" data-v="1" aria-label="Next style">›</button></div>' + auRow('music', 'vol', 'Music', 'Music volume') + auRow('sfx', 'svol', 'Sound effects', 'Effects volume') + '<button class="link" data-act="settings-open" data-sec="sound">More in Settings</button>';
 AU.onChange(auPaint); setTimeout(auPaint, 0);
 
 /* ---------- mouse wheel ----------
@@ -72,6 +77,7 @@ const stepBtn = (box, d) => box && [...box.querySelectorAll(`[data-act$="-day"][
 document.addEventListener('wheel', e => {
   if (e.defaultPrevented || e.ctrlKey || !e.target.closest) return; const el = e.target, q = s => el.closest(s); let d;
   if (q('.musw')) { e.preventDefault(); const r = el.closest('.rng'), f = r ? r.dataset.f : 'vol'; AU.set(f, clamp(AU.P[f] - Math.sign(e.deltaY) * 4, 0, 100)); return; }
+  if (q('.rng') && el.dataset.in !== 'au') { e.preventDefault(); e.deltaY < 0 ? el.stepUp() : el.stepDown(); el.dispatchEvent(new Event('input', { bubbles: true })); return; }
   if (q('.rng')) { e.preventDefault(); const f = el.dataset.f; AU.set(f, clamp(AU.P[f] - Math.sign(e.deltaY) * 4, 0, 100)); return; }
   if (el === document.activeElement && el.matches('input[type=number]')) { e.preventDefault(); if ((d = notch(e))) { d < 0 ? el.stepUp() : el.stepDown(); el.dispatchEvent(new Event('input', { bubbles: true })); snd('step', -d); } return; }
   if (innerWidth <= 1100 || drawer || tour || qb) return;
@@ -80,6 +86,7 @@ document.addEventListener('wheel', e => {
   if (q('.gx')) { e.preventDefault(); galZoom(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0016))); return; }
   if (scrolls(el)) return;
   const segs = q('.segs'); if (segs) { e.preventDefault(); if ((d = notch(e))) { const l = [...segs.children], n = l[l.findIndex(b => b.classList.contains('on')) + d]; if (n) n.click(); } return; }
+  if (route === 'tasks' && q('.tw-c')) { e.preventDefault(); if ((d = notch(e))) tGo(addDays(tDay(), d)); return; }
   if (route === 'today' && q('.h-orbit')) { e.preventDefault(); if ((d = notch(e))) ringWalk(d); return; }
   if (!stepBtn(card, 1) && !stepBtn(card, -1)) return; e.preventDefault();
   if ((d = notch(e))) { const b = stepBtn(card, d); if (b && !b.disabled) b.click(); }

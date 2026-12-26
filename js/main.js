@@ -44,7 +44,6 @@ addEventListener('keydown', e => {
   if (e.key === '/') { e.preventDefault(); qbOpen(); return; }
   if (route === 'vault' && e.key.startsWith('Arrow') && vaultArrow(e.key)) { e.preventDefault(); return; }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const b = $(`#view [data-act$="-day"][data-v="${e.key === 'ArrowLeft' ? -1 : 1}"],#view [data-act=m-month][data-v="${e.key === 'ArrowLeft' ? -1 : 1}"]`); if (b) { e.preventDefault(); if (!b.disabled) b.click(); return; } }
-  if (route === 'tasks' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); taskArrow(e.key === 'ArrowDown' ? 1 : -1); snd('tick'); return; }
   if (e.key.startsWith('Arrow')) { if (walk(e.key)) e.preventDefault(); return; }
   if (e.key === 'n' || e.key === 'N') { const q = $('#view [data-quick]'); if (q) { q.focus(); e.preventDefault(); } return; }
   if (e.key === ' ' && route === 'focus') { e.preventDefault(); tmToggle(); render(false); }
@@ -73,7 +72,7 @@ const doIntro = firstOpen && SET().intro && SET().motion === 'full' && !matchMed
 if (!doIntro) $('#intro').classList.add('off');
 render(true);
 if (doIntro) introPlay();
-if (doIntro) setTimeout(() => Sync.init(), 7200); else Sync.init();
+if (doIntro) setTimeout(() => Sync.init(), 9400); else Sync.init();
 let lastMin = nowMin(), lastDay = today();
 setInterval(() => {
   tmTick();

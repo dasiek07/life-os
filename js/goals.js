@@ -86,7 +86,7 @@ DRAWERS.goal = id => {
   const g = R(id); if (!g) return null;
   const ms = g.ms || [], p = goalP(g);
   return drHead(g.done ? 'Achieved goal' : 'Goal', g.done ? `Achieved ${fmtDate(keyOf(g.doneAt))}` : `Started ${fmtDate(keyOf(g.created || Date.now()))}`) + `
-  <div class="g-hero">${ring(p, 84, 7, p + '%')}<div><label class="fl">Goal<input id="dGoal" data-in="goal-name" data-id="${g.id}" value="${esc(g.n)}" autocomplete="off"></label></div></div>
+  <div class="g-hero" style="--c:${areaCol(g.cat)}">${ring(p, 84, 7, p + '%')}<div><label class="fl">Goal<input id="dGoal" data-in="goal-name" data-id="${g.id}" value="${esc(g.n)}" autocomplete="off"></label></div></div>
   <div class="frow">
     <label class="fl">Area<select data-ch="goal-f" data-f="cat" data-id="${g.id}">${GCATS.map(c => `<option ${g.cat === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
     <label class="fl">Target date<input type="date" data-ch="goal-f" data-f="due" data-id="${g.id}" value="${g.due || ''}"></label>
@@ -104,11 +104,14 @@ DRAWERS.goal = id => {
 };
 
 /* ---------- Goals tab ---------- */
+// a soft colour for every area of life and for every habit
+const areaCol = c => { const i = GCATS.indexOf(c); return (pcols() || PCOLS.soft)[(i < 0 ? 8 : i) % 10]; };
+const habCol = h => { const i = habits().findIndex(x => x.id === h.id); return (pcols() || PCOLS.soft)[((i < 0 ? 0 : i) + 1) % 8]; };
 function goalCard(g) {
   const p = goalP(g), ms = g.ms || [], next = ms.find(m => !m.d);
   const x = g.due ? diffDays(g.due) : null;
   const dueTxt = x == null ? '' : x < 0 ? `<span class="late">${plural(-x, 'day')} over</span>` : x === 0 ? '<span class="late">due today</span>' : `${plural(x, 'day')} left`;
-  return `<button class="gcard" data-act="goal-open" data-id="${g.id}">
+  return `<button class="gcard" style="--c:${areaCol(g.cat)}" data-act="goal-open" data-id="${g.id}">
     ${ring(p, 58, 5, p + '%')}
     <div class="gi"><small>${esc(g.cat || '')}${dueTxt ? ' · ' + dueTxt : ''}</small><b>${esc(g.n)}</b>
     <span>${next ? 'Next: ' + esc(next.t) : ms.length ? 'All milestones done' : 'No milestones yet'}</span></div>
@@ -123,7 +126,7 @@ VIEWS.goals = {
     const wkDone = hs.reduce((a, h) => a + Math.min(h.target || 7, habitWeek(h)), 0), wkGoal = hs.reduce((a, h) => a + (h.target || 7), 0);
     const rows = hs.map(h => {
       const wk = habitWeek(h), tg = h.target || 7;
-      return `<div class="hrow ${h.id === L.habitSel ? 'sel' : ''}">
+      return `<div class="hrow ${h.id === L.habitSel ? 'sel' : ''}" style="--c:${habCol(h)}">
         <button class="hname" data-act="habit-sel" data-id="${h.id}"><b>${esc(h.n)}</b><small>${tg === 7 ? 'daily' : tg + '× week'} · streak ${streakTxt(h)}</small></button>
         <div class="hwk"><i><i style="width:${Math.min(100, wk / tg * 100)}%"></i></i><span>${wk}/${tg}</span></div>
         ${d7.map(d => `<button class="hcell ${h.days && h.days[d] ? 'on' : ''} ${d === k ? 'td' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${d}" data-tip="${fmtDate(d)}" aria-label="${esc(h.n)} on ${fmtDate(d)}"></button>`).join('')}
@@ -136,7 +139,7 @@ VIEWS.goals = {
       const cols = [...Array(12)].map((_, w) => `<div class="hcol">${[...Array(7)].map((_, d) => { const day = addDays(ws, w * 7 + d); return `<i class="${day > k ? 'fut' : sel.days && sel.days[day] ? 'on' : ''}" data-tip="${fmtDate(day)}${sel.days && sel.days[day] ? ' · done' : ''}"></i>`; }).join('')}</div>`).join('');
       const total = Object.keys(sel.days || {}).length;
       let best = 0; { let run = 0; const ks = Object.keys(sel.days || {}).sort(); let prev = null; ks.forEach(d => { run = prev && addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; }); }
-      heat = `<div class="hdetail"><div class="hd-h"><b>${esc(sel.n)}</b><span>last 12 weeks</span></div>
+      heat = `<div class="hdetail" style="--c:${habCol(sel)}"><div class="hd-h"><b>${esc(sel.n)}</b><span>last 12 weeks</span></div>
         <div class="heat"><div class="hrowlab">${WL.map((x, i) => i % 2 ? '' : x).map(x => `<span>${x}</span>`).join('')}</div>${cols}</div>
         <div class="hstats"><div><b>${habitRate(sel)}%</b><span>of target, 30 days</span></div><div><b>${streakTxt(sel)}</b><span>current streak</span></div><div><b>${best}</b><span>best run (days)</span></div><div><b>${total}</b><span>times in total</span></div></div></div>`;
     }

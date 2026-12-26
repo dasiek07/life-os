@@ -5,13 +5,13 @@
 const GUIDE = PL ? GUIDE_PL : [
   ['Days', ['The same ring for any day. Scroll the mouse wheel over it, <b>grab and turn it</b>, or press <b>← →</b>, to move through the past and the future.', 'Grab an event on the ring and move it to another time.', 'The plan is on the left and what you focused on is on the right. Point at a row and it lights up on the ring.', 'Events at the same time sit next to each other. Filled means planned, outlined means a task with a time.', 'Every event keeps its own colour. Click it to choose another one.']],
   ['Today', ['The ring is your 24 hours. The outer band is your plan, with the names around it. The inner band is what you really focused on, one colour per type of work.', 'Add a block with <b>14:00–15:30 Gym</b>. End it with <b>daily</b>, <b>weekdays</b> or <b>weekly</b> to repeat it.', 'Drag a task from the left onto the ring to give it a time.', 'Mood, energy and habits under the ring are one tap each.', '<b>Timetable</b> under the ring imports your classes from an .ics file, for example from USOSweb. Import a newer file to update them.', 'Click any block, task or deadline to change it.']],
-  ['Tasks', ['Type naturally: <b>lab report fri 14:00 !1 #physics</b>. !1 is high priority, # is a tag.', '<b>every day</b>, <b>every mon</b> or <b>every month</b> makes it come back after you finish it.', 'Today is on the left, everything coming up is on the right. Drag a task across to move it.', 'The buttons next to the add field choose the day for new tasks.', 'Click a task and it opens right there: date, time, steps and notes. Click it again, or press <b>Esc</b>, to close it.', '<b>↑ ↓</b> moves through the list, <b>Enter</b> opens.']],
-  ['Focus', ['Tap a type of work and it starts. Tap it again to pause.', 'Doing something else now? Tap that. The last block is saved with its times and the next one starts.', 'Forgot to track? Type <b>9-10:30 study integrals</b> or <b>45m coding</b>, drag around the ring, or fill a gap in the log.', '<b>Week</b> shows seven days side by side. Copy gives you the week as text.', 'Click a block to change its type, times or note.']],
-  ['Journal', ['Pick a moon for your mood, write one sentence, tag the day.', 'Click any day in the year to open it in the Vault.', 'The year is a ring of light: every ray is a day, longer and brighter means better. Point at it to read the day.', 'Mood and energy draw two lines. Switch between 30 days, 90 days and the year.']],
-  ['Vault', ['Click a day in the calendar and its whole story is on the right.', 'Brighter days had more in them. The coloured dots tell you what.', 'The search field looks through everything you ever wrote.', '<b>← → ↑ ↓</b> walks through the days. Year and Galaxy show the bigger picture.', 'In the Galaxy the wheel comes closer, hold and move to look around, double click to go back.']],
+  ['Tasks', ['Type naturally: <b>lab report fri 14:00 !1 #physics</b>. !1 is high priority, # is a tag.', '<b>every day</b>, <b>every mon</b> or <b>every month</b> makes it come back after you finish it.', 'The middle is your week: a line for every day, a coloured pill for every task. Grab a pill and drop it on another day.', 'The mouse wheel or <b>← →</b> moves the day. Its tasks are on the left, things that can wait are on the right.', 'Every tag has its own colour. Click a tag under the week to see only that one, or open a task to choose another colour.', 'Click a task to change its date, time, steps and notes.']],
+  ['Focus', ['Tap a type of work and it starts. Tap it again to pause.', 'Doing something else now? Tap that. The last block is saved with its times and the next one starts.', 'Forgot to track? Type <b>9-10:30 study integrals</b> or <b>45m coding</b>, drag around the ring, or fill a gap in the log.', '<b>Week</b> shows seven days side by side. Copy gives you the week as text.', 'Click a block to change its type, times or note.', 'While a session runs, <b>Full focus</b> or <b>Z</b> leaves only the timer, the music and the dark. <b>Esc</b> brings you back.']],
+  ['Journal', ['Pick a moon for your mood, write one sentence, tag the day.', 'Click any day in the year to open it in the Vault.', 'Every month of the year is a range of hills, higher means better. Point at a hill to read the day. A ring and a grid are in Settings.', 'Mood and energy draw two lines. Switch between 30 days, 90 days and the year.']],
+  ['Vault', ['The Diary reads like a book: a sentence for every day and what you did. Click a day and its whole story is on the right.', 'In Month and Year, brighter days had more in them. The colours tell you what.', 'The search field looks through everything you ever wrote.', '<b>← → ↑ ↓</b> walks through the days. Year and Galaxy show the bigger picture.', 'In the Galaxy the wheel comes closer, hold and move to look around, double click to go back.']],
   ['Money', ['Add an expense in two steps: amount, category. Known notes pick the category for you.', 'Open a transaction and press <b>Repeat every month</b> for rent or subscriptions.', 'Tap the balance to match it with your bank.']],
   ['Goals & Body', ['Body and Money are hidden at first. Turn them on in Settings, Tabs.', 'Goals move forward with milestones, habits with a weekly target.']],
-  ['Keyboard & mouse', ['<b>Ctrl K</b> quick bar: add, jump, start, search', '<b>1–8</b> or <b>Q E</b> switch tabs, <b>N</b> new item, <b>Esc</b> close', '<b>W A S D</b> or arrows walk around the page, <b>Enter</b> opens, <b>Space</b> completes', '<b>Space</b> start or pause on Focus', '<b>M</b> music, <b>F</b> full screen', 'The wheel changes tabs, days, months and the volume. Grab an empty place in a list to move it.']],
+  ['Keyboard & mouse', ['<b>Ctrl K</b> quick bar: add, jump, start, search', '<b>1–8</b> or <b>Q E</b> switch tabs, <b>N</b> new item, <b>Esc</b> close', '<b>W A S D</b> or arrows walk around the page, <b>Enter</b> opens, <b>Space</b> completes', '<b>Space</b> start or pause on Focus', '<b>M</b> music, <b>F</b> full screen, <b>Z</b> full focus', 'The wheel changes tabs, days, months and the volume. Grab an empty place in a list to move it.']],
 ];
 
 /* ---------- quick bar ---------- */
@@ -32,6 +32,7 @@ function qbItems(q) {
     openTasks().filter(t => t.title.toLowerCase().includes(l)).slice(0, 4).forEach(t => it('Open', t.title, t.due ? relDay(t.due) : 'no date', () => { openDrawer('task', t.id); return false; }));
     if (l.length > 1 && isVis('vault')) it('Search', PL ? `„${s}” wszędzie` : `“${s}” in everything`, 'vault', () => { L.vKind = ''; L.vq = s; saveL(); go('vault'); return false; });
   } else {
+    if (zenCan()) it('Open', 'Full focus', 'only the timer and the music', () => { zenEnter(); return false; });
     it(T.run ? 'Pause' : 'Start', T.run ? typeOf(T.cat).n : 'Focus', '', () => { tmToggle(); });
     tabs.forEach(t => it('Go to', t[1], '', () => { go(t[0]); return false; }));
   }
@@ -39,7 +40,7 @@ function qbItems(q) {
 }
 function qbPaint() {
   const l = qb.items = qbItems($('#qbIn').value); qb.i = clamp(qb.i, 0, Math.max(0, l.length - 1));
-  $('#qbList').innerHTML = l.map((x, i) => `<button class="qi ${i === qb.i ? 'on' : ''}" data-i="${i}"><small>${x.k}</small><b>${esc(/^(Go to|Start|Pause)$/.test(x.k) || x.t === 'Timetable' ? tr(x.t) : x.t)}</b><span>${esc(tr(x.sub || ''))}</span></button>`).join('');
+  $('#qbList').innerHTML = l.map((x, i) => `<button class="qi ${i === qb.i ? 'on' : ''}" data-i="${i}"><small>${x.k}</small><b>${esc(/^(Go to|Start|Pause)$/.test(x.k) || x.t === 'Timetable' || x.t === 'Full focus' ? tr(x.t) : x.t)}</b><span>${esc(tr(x.sub || ''))}</span></button>`).join('');
 }
 function qbOpen() {
   if (qb) return; hideTip(); const e = $('#qb'); qb = { i: 0, items: [], from: document.activeElement };
@@ -63,20 +64,20 @@ const TOUR = PL ? TOUR_PL : [
   ['today', '.h-orbit', 'Your day', 'The ring is 24 hours. Outer band: your plan. Inner band: what you really focused on. Mood, energy and habits are one tap below it. Add a block at the bottom, like “14:00–15:30 Gym”.'],
   ['today', '.h-tasks', 'Tasks for today', 'Type “lab report fri 14:00 !1” and the date, time and priority are understood. Drag a task onto the ring to plan it.'],
   ['days', '.dy-c', 'Any day, past or future', 'Scroll on the ring, or grab and turn it, to move day by day. The plan is on the left, your focus log on the right.'],
-  ['tasks', '.tp-a', 'One field for everything', 'Type it, choose the day, press Enter. Words like “fri 14:00 !1” work too.'],
-  ['tasks', '.tp-l', 'Today', 'Only what matters now. Click a task to open its date, steps and notes right in the list.'],
-  ['tasks', '.tp-r', 'Coming up', 'The next days, later, and things without a date. Drag a task to another day, or to Today.'],
+  ['tasks', '.tw-c', 'Your week in colour', 'Every line is a day, every pill a task, every colour a tag. Scroll to move the day, grab a pill to move the task. On top is the one thing to do next.'],
+  ['tasks', '.tw-l', 'The chosen day', 'Its tasks as a list. Add one at the bottom, words like “14:00 !1 #lab” are understood.'],
+  ['tasks', '.tw-r', 'What can wait', 'Later things and ideas without a date. Drag one onto a day when its time comes.'],
   ['goals', '.g-goals', 'Goals', 'Break a goal into milestones and it moves by itself. Habits are right next to it.'],
   ['focus', '.fx-l', 'One tap to track', 'Tap what you are doing and it starts. Tap something else and the last block is saved for you.'],
   ['focus', '.fx-c', 'From when to when', 'The thick ring is what you did, the thin one is your plan. Drag around it to add something you forgot.'],
   ['focus', '.fx-r', 'The log', 'Every block with its start and end. Type “9-10:30 study integrals” to add one by hand.'],
   ['money', '.m-add', 'Money', 'An amount, a category, done. Open a transaction to make it repeat every month.'],
   ['journal', '.j-today', 'One line a day', 'Pick a moon for your mood and write one honest sentence.'],
-  ['journal', '.j-year', 'Your year in light', 'Every ray is a day. Point at one to read it.'],
-  ['vault', '.vp-m', 'Every day you lived', 'Click a day. Brighter means more happened, the dots show what.'],
+  ['journal', '.j-year', 'Your year as hills', 'Every range is a month, higher means better. Point at a hill to read the day.'],
+  ['vault', '.vp-m', 'Every day you lived', 'Read it like a book. Click a day to see all of it on the right.'],
   ['vault', '.vp-s', 'Find anything', 'Tasks, sentences, purchases, sessions: one search looks through all of it.'],
   [null, '#qkBtn', 'Quick bar', 'Press Ctrl K anywhere to add a task, log an expense, jump to a tab or search.'],
-  [null, '#musBtn', 'Music and sounds', 'Click to turn the music on or off. The wheel changes the volume.'],
+  [null, '#musBtn', 'Music and sounds', 'Click to turn the music on or off. Point at it to choose the style and the volume.'],
   [null, '.gear', 'Make it yours', 'Tabs, colours, language, sound, types of work and more are in Settings. This tour lives there too.'],
 ];
 let tour = null;
@@ -107,18 +108,20 @@ ACT['tour-end'] = () => { tourEnd(); return false; };
 addEventListener('resize', () => { if (tour) tourShow(); });
 
 /* ---------- start animation ----------
-   1 a point of light in the dark  2 it opens into a ring while dust falls into orbit
-   3 the ring fills with grooves: a record of light, and the needle comes down
-   4 your greeting  5 the record flies to its place and becomes the ring of the page.
+   The music starts with the first frame and everything moves with it.
+   1 a string of light is struck  2 it opens into a canyon of sound waves  3 the canyon
+   rolls up into a black hole  4 that turns towards you and becomes a record with your
+   greeting  5 the record flies to its place and becomes the ring of the page.
+   "Record" and "Short" in Settings are the two earlier, quieter versions.
    All light is drawn by the graphics chip in bg.js. The page itself is laid out before
    the first frame and only fades in as a handful of finished layers, so nothing stutters. */
 let introOn = false;
 function introPlay() {
   const e = $('#intro'); if (!e || introOn) return; introOn = true;
-  const B = document.body, word = $('.i-word', e), hello = $('.i-hello', e), A = [], ez = 'cubic-bezier(.16,1,.3,1)', slow = SET().intro === 2 ? .62 : 1;
+  const B = document.body, word = $('.i-word', e), hello = $('.i-hello', e), A = [], ez = 'cubic-bezier(.16,1,.3,1)', slow = SET().intro === 2 ? .62 : 1, song = SET().intro === 1;
   const an = (el, kf, o) => { if (!el) return null; const x = el.animate(kf, { fill: 'both', easing: ez, ...o }); A.push(x); return x; };
   hello.textContent = $('#greet').textContent + (SET().name ? ', ' + SET().name : '');
-  e.className = 'intro go'; B.classList.add('booting');
+  e.className = 'intro go' + (song ? ' song' : ''); B.classList.add('booting'); if (AU.P.music) AU.start(true);
   const parts = [$('.top'), $('.bar'), ...($$('#view .card').slice(0, 5))];
   let step = 0, tm = 0;
   const land = () => {
@@ -127,12 +130,18 @@ function introPlay() {
     BG.land(d ? d.left + d.width / 2 : innerWidth / 2, d ? d.top + d.height / 2 : innerHeight / 2, z ? z * (route === 'focus' ? .375 : .42) : innerHeight * 1.2, ms);
     [word, hello].forEach(x => an(x, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.06)' }], { duration: 380, easing: 'ease-in' }));
     parts.forEach((c, i) => an(c, [{ opacity: 0, transform: 'translateY(16px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 760, delay: 330 + i * 70 }));
-    B.classList.remove('booting');
+    B.classList.remove('booting'); $('.i-snd', e).classList.remove('on');
     setTimeout(() => { e.className = 'intro off'; A.forEach(x => x.cancel()); introOn = false; removeEventListener('keydown', land); warm(500); }, 1650);
   };
   const start = () => {
     if (step) return; step = 1; const n = nowMin(), noon = SET().ringt === 'noon' ? .5 : 0;
-    const rec = slow === 1; snd('intro'); BG.intro({ R: rec ? .25 : .2, a0: (n / 1440 + noon) % 1, rec });
+    const rec = slow === 1; snd('intro'); BG.intro({ R: rec ? .25 : .2, a0: (n / 1440 + noon) % 1, kind: song ? 'song' : rec ? 'rec' : 'ring' });
+    if (AU.P.music) setTimeout(() => { if (step === 1 && !AU.on) $('.i-snd', e).classList.add('on'); }, 900);
+    if (song) {
+      [[1250, 1.1, 1700], [2900, 1.9, 2400], [4950, 1.5, 2000]].forEach(([at, a, ms]) => setTimeout(() => { if (step === 1) { BG.warp(a, ms); if (at > 4000) snd('land'); } }, at));
+      $$('span', word).forEach((s, i) => an(s, [{ opacity: 0, transform: `translateX(${(i - 3) * 22}px) scale(.9)`, filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 1300, delay: 5500 + Math.abs(i - 3) * 80 }));
+      an(hello, [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }], { duration: 1000, delay: 6050 }); tm = setTimeout(land, 7500); return;
+    }
     setTimeout(() => { if (step === 1) BG.warp(rec ? .7 : 1.5, 1900); }, 620 * slow); if (rec) setTimeout(() => { if (step === 1) { BG.warp(1.7, 2300); snd('land'); } }, 3150);
     $$('span', word).forEach((s, i) => an(s, [{ opacity: 0, transform: `translateX(${(i - 3) * 13}px)` }, { opacity: 1, transform: 'none' }], { duration: 1150, delay: (rec ? 3200 : 1180 * slow) + Math.abs(i - 3) * 70 }));
     an(hello, [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }], { duration: 1000, delay: rec ? 3800 : 1700 * slow });
@@ -140,6 +149,7 @@ function introPlay() {
   };
   // wait for the letters to be loaded, and two calm frames, before the clock starts
   Promise.race([document.fonts ? document.fonts.ready : 0, new Promise(r => setTimeout(r, 500))]).then(() => requestAnimationFrame(() => requestAnimationFrame(start)));
-  e.onclick = land; addEventListener('keydown', land);
+  // where sound has to wait for a click, the first click brings the sound and only the next one skips
+  e.onclick = () => { if ($('.i-snd', e).classList.contains('on')) { $('.i-snd', e).classList.remove('on'); return; } land(); }; addEventListener('keydown', land);
 }
 ACT['intro-play'] = () => { if (route === 'settings') go('today'); setTimeout(introPlay, 60); return false; };

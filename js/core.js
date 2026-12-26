@@ -54,7 +54,7 @@ const monthKey = k => k.slice(0, 7);
 /* ---------- store ---------- */
 const KEY = 'lifeos.v5', LKEY = 'lifeos.local', DEMO_KEY = 'lifeos.demo';
 // demo mode: sample data lives in memory only, the real data is neither read nor written
-const DEMO = (() => { try { return localStorage.getItem(DEMO_KEY) === '1'; } catch (e) { return false; } })();
+let DEMO = (() => { try { return localStorage.getItem(DEMO_KEY) === '1'; } catch (e) { return false; } })();
 let S = (() => { if (DEMO) return { v: 5, recs: {} }; try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 5 && s.recs) return s; } catch (e) {} return { v: 5, recs: {} }; })();
 // L = this device only (timer, open tab, view choices) — never synced
 const L = (() => { let l; if (!DEMO) try { l = JSON.parse(localStorage.getItem(LKEY)); } catch (e) {} l = l || {}; if (!l.dev) l.dev = uid(); return l; })();
@@ -96,7 +96,8 @@ const DEF_SET = {
   tabs: [['today', 1], ['days', 1], ['tasks', 1], ['focus', 1], ['goals', 1], ['journal', 1], ['vault', 1], ['money', 0], ['body', 0]], start: 'last', demoBtn: 1,
   theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', bgp: 100, motion: 'full', intro: 1,
   accx: '#9fd8ff', bfont: 'inter', dens: 'normal', tabst: 'pill', head: 'full', trans: 'rise', stars: 100, bgs: 100, shoot: 1,
-  moodc: 'moon', yview: 'wheel', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', ringk: 'soft', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1,
+  fade: 0, react: 4, mine: [], tagc: {},
+  moodc: 'moon', yv: 'hills', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', ringk: 'soft', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1,
   home: ['tasks', 'dl', 'focus'], tiles: ['tasks', 'focus', 'next', 'due'],
   ftypes: [{ id: 'study', n: 'Study' }, { id: 'code', n: 'Coding' }, { id: 'build', n: 'Project' }, { id: 'read', n: 'Reading' }, { id: 'admin', n: 'Admin' }, { id: 'other', n: 'Other' }],
   ftint: 'quiet', focusGoal: 120, lens: [25, 50, 90], breakMin: 5, autoBreak: 0, sound: 1,
@@ -104,9 +105,10 @@ const DEF_SET = {
   jtags: ['study', 'work', 'sport', 'friends', 'family', 'rest', 'creative', 'outside', 'sick', 'travel', 'love', 'stress'],
 };
 // the demo keeps your tabs and look, everything else in it is made up
-const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'moodc', 'yview', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck'];
+const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'fade', 'react', 'mine', 'tagc', 'moodc', 'yv', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck'];
 const OLD_TABS = '[["today",1],["tasks",1],["focus",1],["money",1],["journal",1],["vault",1],["goals",0],["body",0]]';
-if (DEMO) try { const r = JSON.parse(localStorage.getItem(KEY)).recs.settings || {}, f = {}; LOOK.forEach(k => { if (r[k] != null) f[k] = r[k]; }); S.recs.settings = { ...f, id: 'settings', type: 'set', u: 1 }; } catch (e) {}
+function demoLook() { try { const r = JSON.parse(localStorage.getItem(KEY)).recs.settings || {}, f = {}; LOOK.forEach(k => { if (r[k] != null) f[k] = r[k]; }); S.recs.settings = { ...f, id: 'settings', type: 'set', u: 1 }; } catch (e) {} }
+if (DEMO) demoLook();
 const SET = () => ({ ...DEF_SET, ...(R('settings') || {}) });
 function setSet(f) { put({ ...SET(), ...f, id: 'settings', type: 'set' }); }
 const DAY = (k = today()) => R('day:' + k) || { id: 'day:' + k, type: 'day', date: k };
@@ -129,15 +131,27 @@ let pending = false, ptr = false;
 const ACCS = { white: '#ffffff', ice: '#cfdcff', sand: '#eadcc4', sage: '#cfe0d2', rose: '#ecd3d8', lilac: '#dcd3f0', mint: '#a9f0d1', sky: '#8fd0ff', gold: '#ffd98a', pink: '#ffb3d9' };
 // text on the highlight is black, so a dark colour of your own is lifted until it reads well
 function liftHex(h) { let c = [1, 3, 5].map(i => parseInt((h || '#ffffff').slice(i, i + 2), 16) || 0); for (let i = 0; i < 12 && c[0] * .3 + c[1] * .59 + c[2] * .11 < 140; i++) c = c.map(v => Math.round(v + (255 - v) * .15)); return '#' + c.map(v => pad(v.toString(16))).join(''); }
+// name, page, card top and bottom, solid card, soft text, quiet text
+const THEMES = {
+  black: ['Black', '#040406'], graphite: ['Graphite', '#0e0e10'], midnight: ['Midnight', '#04060d'], warm: ['Warm', '#0a0806'],
+  ocean: ['Ocean', '#020b10', '16,46,58', '6,22,30', '#0b1f28', '#94b4c0', '#5d7f8c'], forest: ['Forest', '#040b07', '22,44,32', '9,22,15', '#0e2016', '#9cb8a6', '#647f6e'],
+  plum: ['Plum', '#090512', '40,28,64', '19,12,33', '#1b1230', '#b0a3cc', '#776b94'], wine: ['Wine', '#0d0407', '56,20,32', '28,9,16', '#280e17', '#c4a0aa', '#8a6671'],
+  rose: ['Rose', '#0e070b', '58,34,46', '31,17,24', '#2a1822', '#ccaebb', '#917481'], slate: ['Slate', '#0a0e14', '39,50,66', '22,29,40', '#1a2330', '#a6b4c6', '#6d7c90'],
+  gold: ['Gold', '#0b0803', '50,39,16', '25,19,8', '#231b0b', '#c2b391', '#87795a'], indigo: ['Indigo', '#05061a', '28,32,84', '12,14,44', '#12153c', '#a3a9d8', '#696fa6'],
+};
 let Z = 1, lookSig = '';
 function applyLook() {
-  const s = SET(), h = document.documentElement, sg = [s.theme, s.acc, s.cards, s.rad, s.font, s.size, s.bg, s.bgp, s.motion, s.accx, s.bfont, s.dens, s.tabst, s.head, s.stars, s.bgs, s.shoot, s.ringw].join();
+  const s = SET(), h = document.documentElement, sg = [s.theme, s.acc, s.cards, s.rad, s.font, s.size, s.bg, s.bgp, s.motion, s.accx, s.bfont, s.dens, s.tabst, s.head, s.stars, s.bgs, s.shoot, s.ringw, s.fade, s.react].join();
   if (sg === lookSig) return; lookSig = sg;
   h.dataset.theme = s.theme; h.dataset.cards = s.cards; h.dataset.rad = s.rad; h.dataset.font = s.font; h.dataset.motion = s.motion; h.dataset.bg = s.bg;
   ['bfont', 'dens', 'tabst', 'head', 'ringw'].forEach(k => { h.dataset[k] = s[k]; });
+  h.dataset.fade = s.fade ? 1 : 0;
+  const th = THEMES[s.theme] || THEMES.black, own = th.length > 2, v = (k, x) => h.style.setProperty(k, own && x ? x : '');
+  v('--bg', th[1]); v('--muted', th[5]); v('--dim', th[6]); v('--card', s.cards === 'line' ? '' : s.cards === 'solid' ? th[4] : `linear-gradient(180deg,rgba(${th[2]},.84),rgba(${th[3]},.88))`);
+  v('--line', `color-mix(in srgb,${th[5]} 17%,transparent)`); v('--line2', `color-mix(in srgb,${th[5]} 34%,transparent)`);
   h.style.setProperty('--acc', s.acc === 'own' ? liftHex(s.accx) : ACCS[s.acc] || '#fff');
 
-  if (typeof BG !== 'undefined') BG.set(s.bg, s.motion === 'full' && !matchMedia('(prefers-reduced-motion: reduce)').matches, s.theme, (+s.bgp || 100) / 100, { stars: (+s.stars || 100) / 100, speed: (+s.bgs || 100) / 100, shoot: !!s.shoot });
+  if (typeof BG !== 'undefined') BG.set(s.bg, s.motion === 'full' && !matchMedia('(prefers-reduced-motion: reduce)').matches, s.theme, (+s.bgp || 100) / 100, { stars: (+s.stars || 100) / 100, speed: (+s.bgs || 100) / 100, shoot: !!s.shoot, react: +s.react });
 }
 
 /* ---------- rendering ---------- */

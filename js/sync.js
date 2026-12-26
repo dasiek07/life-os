@@ -24,6 +24,7 @@ const Sync = {
     this.user = u || null;
     if (this.user && this.user.id !== was) { this.subscribe(); this.pull(); }
     if (!this.user) { if (this.chan) { this.client.removeChannel(this.chan); this.chan = null; } this.status = 'local'; }
+    if (DEMO) this.status = 'demo';
     this.paint(); setRefresh();
   },
   subscribe() {
@@ -33,25 +34,27 @@ const Sync = {
         if (p.new && p.new.client !== L.dev) this.pull();
       }).subscribe();
   },
-  dirty() { if (!this.user) return; clearTimeout(this.t); this.status = 'pending'; this.paint(); this.t = setTimeout(() => this.push(), 1200); },
+  // the demo shares the page with your data, so nothing may travel while it is on
+  dirty() { if (DEMO || !this.user) return; clearTimeout(this.t); this.status = 'pending'; this.paint(); this.t = setTimeout(() => this.push(), 1200); },
   async fetchRemote() {
     const { data, error } = await this.client.from('lifeos_state').select('state,rev').eq('user_id', this.user.id).maybeSingle();
     if (error) throw error;
     return data;
   },
   apply(remote) {
-    if (!remote || !remote.state || !remote.state.recs) return false;
+    if (DEMO || !remote || !remote.state || !remote.state.recs) return false;
     const before = sig(S), merged = mergeStates(S, remote.state);
     if (sig(merged) === before) return false;
     S = merged; autoTx(); persist(); softRender(); return true;
   },
   async pull() {
-    if (!this.user) return;
+    if (DEMO || !this.user) return;
     if (this.busy) { this.again = true; return; }
     this.busy = true;
     try {
       this.status = 'syncing'; this.paint();
       const remote = await this.fetchRemote();
+      if (DEMO) return;
       this.apply(remote);
       const rs = remote && remote.state && remote.state.recs ? remote.state : { recs: {} };
       if (!remote || sig(mergeStates(rs, S)) !== sig(rs)) await this.push(true);
@@ -60,19 +63,22 @@ const Sync = {
     finally { this.busy = false; if (this.again) { this.again = false; this.push(); } }
   },
   async push(inner) {
-    if (!this.user) return;
+    if (DEMO || !this.user) return;
     if (!inner) { if (this.busy) { this.again = true; return; } this.busy = true; }
     try {
       this.status = 'syncing'; this.paint();
       const remote = await this.fetchRemote();
+      if (DEMO) return;
       this.apply(remote);
       gc(S); persist();
       const { error } = await this.client.from('lifeos_state').upsert({ user_id: this.user.id, state: S, client: L.dev, rev: (remote ? remote.rev || 0 : 0) + 1, saved_at: new Date().toISOString() });
       if (error) throw error;
-      this.status = 'synced'; this.err = ''; this.paint();
+      if (!DEMO) { this.status = 'synced'; this.err = ''; this.paint(); }
     } catch (e) { this.fail(e); }
     finally { if (!inner) { this.busy = false; if (this.again) { this.again = false; this.push(); } } }
-  },  fail(e) {
+  },
+  fail(e) {
+    if (DEMO) return;
     this.status = navigator.onLine ? 'error' : 'offline';
     this.err = (e && (e.message || e.error_description)) || String(e);
     if (/relation .*lifeos_state.* does not exist|lifeos_state/i.test(this.err) && /exist|schema cache/i.test(this.err)) this.err = 'The lifeos_state table is missing — run supabase/schema.sql in Supabase (see GUIDE.md).';

@@ -234,7 +234,7 @@ function focusCard() {
   return `<section class="card h-focus tm-box">
     <div class="ch"><h2>Focus</h2><span class="meta">${dur(m)}${g ? ' of ' + dur(g) : ' today'}</span></div>
     <div class="focus-body">${b.ring}
-      <div class="fside"><div class="frow2">${typeSelect('id="tmTypeSel" class="tsel" data-ch="tm-type" aria-label="Type of work"', T.cat || (ftypes()[0] || {}).id)}<button class="ic" data-act="tm-mode" data-v="${T.mode === 'up' ? 'down' : 'up'}" title="Switch between stopwatch and timer">${T.mode === 'up' ? 'Stopwatch' : T.m + ' min'}</button></div>${b.label}<div class="fbtns">${b.btns}</div></div>
+      <div class="fside"><div class="frow2">${typeSelect('id="tmTypeSel" class="tsel" data-ch="tm-type" aria-label="Type of work"', T.cat || (ftypes()[0] || {}).id)}<button class="ic" data-act="tm-mode" data-v="${T.mode === 'up' ? 'down' : 'up'}" title="Switch between stopwatch and timer">${T.mode === 'up' ? 'Stopwatch' : T.m + ' min'}</button></div>${b.label}<div class="fbtns">${b.btns}</div>${zenCan() ? '<button class="zenb" data-act="zen" title="Only the timer, the music and the dark (Z)"><i></i>Full focus</button>' : ''}</div>
     </div>
     <div class="wk" data-act="go" data-v="focus" title="Open the timeline">${track(k, HOURS0([k]), false).replace('data-track', 'data-strip')}</div>
   </section>`;
@@ -338,7 +338,7 @@ function weekDots(k) {
 function focusMid(k) {
   const isT = k === today(), g = SET().focusGoal, sum = minOn(k), on = active() && isT, t = typeOf(T.cat);
   const mid = on ? `<div class="fxn" style="--c:${T.brk ? '#aeb9d6' : t.c}"><i class="tdot"></i>${T.brk ? 'Break' : esc(t.n)}</div><div class="fxc" data-tm="time">${pad2t(shownSec())}</div><div class="fxs">${T.label && !T.brk ? esc(T.label) : '<span data-tm="state"></span>'}</div>
-      <div class="fbtns center"><button class="btn primary" data-act="tm-go">${T.run ? 'Pause' : 'Resume'}</button><button class="btn" data-act="tm-stop">${T.brk ? 'End break' : 'Finish'}</button></div>`
+      <div class="fbtns center"><button class="btn primary" data-act="tm-go">${T.run ? 'Pause' : 'Resume'}</button><button class="btn" data-act="tm-stop">${T.brk ? 'End break' : 'Finish'}</button></div>${T.brk ? '' : '<button class="zenb" data-act="zen" title="Only the timer, the music and the dark (Z)"><i></i>Full focus</button>'}`
     : `<div class="fxn">${isT ? 'Tracked today' : fmtDate(k)}</div><div class="fxc">${sum ? dur(sum) : '0m'}</div><div class="fxs">${g ? (sum >= g ? 'goal reached' : `${dur(g - sum)} to your goal`) : ''}</div>${isT ? `<div class="fbtns center"><button class="btn primary" data-act="tm-go">Start ${esc(typeOf(T.cat || (ftypes()[0] || {}).id).n)}</button></div>` : ''}`;
   return `<section class="card fx-c tm-box">${focusHead(k, 'day')}
     <div class="fxd dial-wrap" data-fdial="${k}">${dialOrbits(k, FR)}<svg class="dial" viewBox="0 0 400 400">${focusDial(k)}</svg><div class="fx-mid">${mid}</div><div class="fnote" id="fNote"></div></div>
