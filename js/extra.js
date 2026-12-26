@@ -3,7 +3,7 @@
    EXTRAS — quick bar (Ctrl+K), guided tour, start animation, written guide
    ========================================================================== */
 const GUIDE = [
-  ['Today', ['The ring is your 24 hours. The outer band is your plan, with the names around it. The inner band is what you really focused on, one colour per type of work.', 'Add a block with <b>14:00–15:30 Gym</b>. End it with <b>daily</b>, <b>weekdays</b> or <b>weekly</b> to repeat it.', 'Drag a task from the left onto the ring to give it a time.', 'Mood, energy and habits under the ring are one tap each.', 'Click any block, task or deadline to change it.']],
+  ['Today', ['The ring is your 24 hours. The outer band is your plan, with the names around it. The inner band is what you really focused on, one colour per type of work.', 'Add a block with <b>14:00–15:30 Gym</b>. End it with <b>daily</b>, <b>weekdays</b> or <b>weekly</b> to repeat it.', 'Drag a task from the left onto the ring to give it a time.', 'Mood, energy and habits under the ring are one tap each.', '<b>Timetable</b> under the ring imports your classes from an .ics file, for example from USOSweb. Import a newer file to update them.', 'Click any block, task or deadline to change it.']],
   ['Tasks', ['Type naturally: <b>lab report fri 14:00 !1 #physics</b>. !1 is high priority, # is a tag.', '<b>every day</b>, <b>every mon</b> or <b>every month</b> makes it come back after you finish it.', 'Today is on the left, everything coming up is on the right. Drag a task across to move it.', 'The buttons next to the add field choose the day for new tasks.', 'Click a task and it opens right there: date, time, steps and notes. Click it again, or press <b>Esc</b>, to close it.', '<b>↑ ↓</b> moves through the list, <b>Enter</b> opens.']],
   ['Focus', ['Tap a type of work and it starts. Tap it again to pause.', 'Doing something else now? Tap that. The last block is saved with its times and the next one starts.', 'Forgot to track? Type <b>9-10:30 study integrals</b> or <b>45m coding</b>, drag around the ring, or fill a gap in the log.', '<b>Week</b> shows seven days side by side. Copy gives you the week as text.', 'Click a block to change its type, times or note.']],
   ['Journal', ['Pick a moon for your mood, write one sentence, tag the day.', 'Click any day in the year to open it in the Vault.', 'The year is a ring of light: every ray is a day, longer and brighter means better. Point at it to read the day.', 'Mood and energy draw two lines. Switch between 30 days, 90 days and the year.']],
@@ -19,6 +19,7 @@ function qbItems(q) {
   const o = [], s = q.trim(), l = s.toLowerCase();
   const it = (k, t, sub, run) => o.push({ k, t, sub, run });
   const tabs = [...visTabs(), ['settings', 'Settings']].filter(t => !l || t[1].toLowerCase().startsWith(l));
+  if (l) if ('timetable'.startsWith(l) || 'import timetable'.startsWith(l)) it('Open', 'Timetable', 'import your classes', () => ACT['tt-open']());
   if (s) {
     const p = parseTask(s), mny = s.match(/^(\d+(?:[.,]\d{1,2})?)\s+(.+)$/);
     if (mny) it('Expense', `${mny[1]} ${cur()} · ${mny[2]}`, catFor(mny[2]), () => { add('tx', { date: today(), amt: Math.round(parseFloat(mny[1].replace(',', '.')) * 100) / 100, kind: 'out', cat: catFor(mny[2]), note: mny[2] }); toast('Expense added'); });

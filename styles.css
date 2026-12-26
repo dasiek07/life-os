@@ -1219,3 +1219,23 @@ html.short{
 /* empty pages stay calm */
 .tp-r .grp:not(:has(.tkw))::after{content:"Nothing here yet. Drop a task here or add one above.";display:block;padding:4px 10px 12px;font-size:13.5px;color:var(--dim)}
 .j-trend:not(:has(.fc)) :is(.fc-l,.two){display:none}
+
+/* ---------- timetable ---------- */
+.tt-btn{flex:none;display:flex;align-items:center;gap:7px;height:auto;padding:0 13px;font-size:13px}.tt-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tt-pick{position:relative;overflow:hidden;text-align:center;cursor:pointer}.tt-pick input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.tt-pick:focus-within{outline:2px solid rgba(255,255,255,.55);outline-offset:2px}
+.tt-how{padding-left:20px;display:grid;gap:8px;font-size:14.5px;color:var(--muted)}.tt-how b{color:var(--text)}
+.tt-top{display:flex;align-items:center;gap:14px}
+.tt-sum{display:flex;gap:8px}.tt-sum div{flex:1;padding:11px 14px;border-radius:14px;background:var(--soft)}.tt-sum b{display:block;font-family:var(--head);font-weight:500;font-size:24px;line-height:1.15}.tt-sum small,.tt-subs small,.ttr small{font-size:12.5px;color:var(--muted)}
+.tt-subs{display:grid;gap:2px}.tt-subs div{padding:7px 0;border-bottom:1px solid var(--line)}.tt-subs b{display:block;font-weight:500;font-size:14.5px}
+.tt-list{display:grid;gap:16px}.tt-day h4{font-family:var(--head);font-weight:500;font-size:14px;color:var(--muted);margin-bottom:5px}
+.ttr{display:flex;gap:14px;width:100%;padding:8px 10px;margin:0 -10px;border-radius:12px;transition:background .15s}.ttr:hover{background:var(--soft)}
+.ttr b{flex:none;width:44px;font-family:var(--head);font-weight:500;font-size:14.5px}.ttr small{display:block;font-weight:400}.ttr span{min-width:0;font-weight:500;font-size:14.5px}
+.pl-info{display:grid;gap:3px;padding:12px 14px;border-radius:14px;background:var(--soft);font-size:14px}.pl-info small{color:var(--muted);font-size:12.5px}
+@container orb (max-width:560px){.tt-btn span{display:none}}
+
+/* ---------- the Windows app: no title bar, the background runs to the top ---------- */
+.winbar{position:fixed;top:0;left:0;right:0;height:32px;z-index:70;display:flex;justify-content:flex-end;user-select:none;-webkit-user-select:none}
+.winbar button{width:46px;height:32px;display:grid;place-items:center;color:var(--muted);transition:background .12s,color .12s}.winbar button:hover{background:rgba(255,255,255,.1);color:#fff}.winbar button[data-w=close]:hover{background:#fff;color:#000}
+.winbar svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1}
+html.fl .wrap{padding-top:32px}html.fl .bar{top:30px}html.fl .dr-in{padding-top:44px}
+html.fl :is(.hello>.date,.top h1>span:first-child){cursor:default}

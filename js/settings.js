@@ -80,7 +80,7 @@ const SEC = {
     ${opt('Changing tabs', '', pick('trans', [['rise', 'Rise'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['fade', 'Fade'], ['none', 'Instant']]))}
     ${opt('Start animation', 'Click or press a key to skip it', `<button class="pill" data-act="intro-play">Play</button>${pick('intro', [[1, 'Full'], [2, 'Short'], [0, 'Off']])}`)}
     <button class="link" data-act="look-reset">Back to the original look</button>`,
-  today: () => `<h3>Today</h3><p class="hint">Your day always stays in the middle.</p><div class="sth">The ring</div>
+  today: () => `<h3>Today</h3><p class="hint">Your day always stays in the middle.</p>${opt('Timetable', 'Bring your classes in from an .ics file, for example from USOSweb', '<button class="btn" data-act="tt-open">Import timetable</button>')}<div class="sth">The ring</div>
     ${opt('Names of your blocks', '', pick('ringl', [['around', 'Around the ring'], ['list', 'List beside it'], ['off', 'Only when I point']]))}
     ${opt('Thickness', '', pick('ringw', [['slim', 'Slim'], ['normal', 'Normal'], ['bold', 'Bold']]))}
     ${opt('In the middle', '', pick('ringc', [['clock', 'Clock'], ['left', 'Time left today'], ['focus', 'Focus today']]))}

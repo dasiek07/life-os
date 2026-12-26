@@ -18,7 +18,7 @@ function planFor(k) {
 }
 const blockEnd = (s, e) => { const a = toMin(s); let b = e ? toMin(e) : a + 30; if (b <= a) b = Math.min(a + 30, 1439); return b; };
 function blocksFor(k) {
-  const b = planFor(k).map(p => ({ id: p.id, kind: 'plan', n: p.n, s: p.s, e: p.e, a: toMin(p.s), b: blockEnd(p.s, p.e), rep: p.rep }));
+  const b = planFor(k).map(p => ({ id: p.id, kind: 'plan', n: p.n, s: p.s, e: p.e, a: toMin(p.s), b: blockEnd(p.s, p.e), rep: p.rep, more: p.src ? ttMore(p) : '' }));
   all('task').filter(t => t.due === k && t.s).forEach(t => b.push({ id: t.id, kind: 'task', n: t.title, s: t.s, e: t.e || fromMin(blockEnd(t.s, t.e)), a: toMin(t.s), b: blockEnd(t.s, t.e), done: t.done }));
   return b.sort((x, y) => x.a - y.a || x.b - y.b);
 }
@@ -61,6 +61,7 @@ ACT['plan-del'] = el => { const r = remove(el.dataset.id); closeDrawer(); if (r)
 DRAWERS.plan = (id, k) => {
   const p = R(id); if (!p) return null;
   return drHead('Plan block', p.rep && p.rep !== 'once' ? `${REP[p.rep]} since ${fmtDate(p.date)}` : fmtDate(p.date)) + `
+  ${p.src ? `<div class="pl-info"><b>${esc(ttMore(p) || p.full)}</b>${p.who ? `<small>${esc(p.who)}</small>` : ''}${p.place ? `<small>${esc(p.place)}</small>` : ''}<small>From your timetable. A newer file can change it.</small></div>` : ''}
   <label class="fl">Name<input id="dPlan" data-in="plan-name" data-id="${p.id}" value="${esc(p.n)}" autocomplete="off"></label>
   <div class="frow">
     <label class="fl sm">Start<input type="time" data-ch="plan-f" data-f="s" data-id="${p.id}" value="${p.s}"></label>
@@ -131,18 +132,18 @@ function ringNames(k) {
     l.forEach(({ e, a, y }) => {
       const x = Math.sqrt(Math.max(0, .525 * .525 - y * y)) + .012, s = sd ? -1 : 1, st = evState(e, k, nm), [ax, ay] = pt(197, a);
       lines += `<path class="lead ${st}" d="M${ax.toFixed(1)} ${ay.toFixed(1)}L${(200 + s * (x - .008) * 400).toFixed(1)} ${(200 + y * 400).toFixed(1)}"/>`;
-      html += `<button class="rl ${sd ? 'l' : 'r'} ${st} ${hoverEv === e.id ? 'hi' : ''}" style="--x:${x.toFixed(4)};--y:${y.toFixed(4)}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}" title="${esc(`${e.s}–${e.e} ${e.n}`)}"><b>${e.s}${st === 'now' ? ' · now' : e.kind === 'task' ? (e.done ? ' ✓' : ' · task') : ''}</b><span>${esc(e.n)}</span></button>`;
+      html += `<button class="rl ${sd ? 'l' : 'r'} ${st} ${hoverEv === e.id ? 'hi' : ''}" style="--x:${x.toFixed(4)};--y:${y.toFixed(4)}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}" title="${esc(`${e.s}–${e.e} ${e.n}`)}"><b>${e.s}${st === 'now' ? ' · now' : e.kind === 'task' ? (e.done ? ' ✓' : ' · task') : e.more ? ' · ' + esc(e.more) : ''}</b><span>${esc(e.n)}</span></button>`;
     });
   });
   return { lines, html };
 }
 function centerText(k) {
   const nm = nowMin(), blocks = blocksFor(k), hov = hoverEv && blocks.find(b => b.id === hoverEv);
-  if (hov) return [`${hov.s} – ${hov.e}`, hov.n];
+  if (hov) return [`${hov.s} – ${hov.e}${hov.more ? ' · ' + hov.more : ''}`, hov.n];
   if (hoverEv && hoverEv[0] === 's') { const x = R(hoverEv.slice(1)); if (x && x.type === 'sess') return [`${hm(x.start)} – ${hm(endOf(x))} · ${dur(x.min)}`, typeOf(x.cat).n + (x.label ? ': ' + x.label : '')]; }
   const now = blocks.find(e => nm >= e.a && nm < e.b && !e.done), next = blocks.find(e => e.a > nm);
-  if (now) return [`Now · ${dur(now.b - nm)} left`, now.n];
-  if (next) return [`Next · in ${dur(next.a - nm)}`, next.n];
+  if (now) return [`Now · ${dur(now.b - nm)} left${now.more ? ' · ' + now.more : ''}`, now.n];
+  if (next) return [`Next · in ${dur(next.a - nm)}${next.more ? ' · ' + next.more : ''}`, next.n];
   return ['Day complete', blocks.length ? 'Nothing else planned' : 'Plan your day below'];
 }
 function paintCenter() {
@@ -195,7 +196,7 @@ function orbitCard() {
     </div>
     <div class="legend"><span><i class="lg-plan"></i>Plan</span>${Object.keys(by).sort((a, b) => by[b] - by[a]).slice(0, 5).map(c => `<span><i style="background:${typeOf(c).c}"></i>${esc(typeOf(c).n)} ${dur(by[c])}</span>`).join('') || '<span><i class="lg-focus"></i>Focus sessions</span>'}${copy ? '<button class="link" data-act="plan-copy">Copy the plan from last week</button>' : ''}</div>
     ${handStrip(k)}
-    <form class="adder" data-form="plan-add"><input id="inPlan" placeholder="Add a block… e.g. 14:00–15:30 Gym · add “daily” to repeat" autocomplete="off"><button class="plus" aria-label="Add block">+</button></form>
+    <form class="adder" data-form="plan-add"><input id="inPlan" placeholder="Add a block… e.g. 14:00–15:30 Gym · add “daily” to repeat" autocomplete="off"><button class="plus" aria-label="Add block">+</button><button type="button" class="ic tt-btn" data-act="tt-open" title="Your classes. Import them from a file."><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg><span>Timetable</span></button></form>
   </section>`;
   ro = 0; return html;
 }

@@ -16,7 +16,7 @@ function dayEvents(k) {
   all('sess').forEach(x => { if (keyOf(x.start) === k) at(x.start, 'focus', `${typeOf(x.cat).id ? typeOf(x.cat).n : 'Focus'}${x.label ? ': ' + x.label : ''}`, `${hm(x.start)}–${hm(endOf(x))} · ${dur(x.min)}${x.note ? ' · ' + x.note : ''}`); });
   if (k <= today()) planFor(k).filter(p => !p.created || keyOf(p.created) <= k).forEach(p => {
     const d = parseKey(k); const [h, m] = p.s.split(':').map(Number); d.setHours(h, m, 0, 0);
-    at(d.getTime(), 'plan', p.n, `planned ${p.s}–${p.e}`, 'dim');
+    at(d.getTime(), 'plan', p.n, `planned ${p.s}–${p.e}${p.src && ttMore(p) ? ' · ' + ttMore(p) : ''}`, 'dim');
   });
   all('dl').forEach(d => {
     if (d.d === k) at(parseKey(k).setHours(23, 59, 0, 0), 'deadline', 'Deadline: ' + d.n, d.done ? 'done' : k < today() ? 'missed' : 'due', d.done ? '' : 'hot');

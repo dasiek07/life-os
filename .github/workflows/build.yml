@@ -36,8 +36,9 @@ jobs:
 
   windows:
     name: Windows installer
-    # only on demand – the Windows app always loads the live website, so it updates by itself
-    if: github.event_name == 'workflow_dispatch'
+    # only when the window itself changes: on demand, or when a commit message says [windows]
+    # (the app always loads the live website, so everything else updates by itself)
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[windows]')
     runs-on: windows-latest
     permissions:
       contents: write
