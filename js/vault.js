@@ -8,31 +8,31 @@ const VKINDS = { task: 'Tasks', focus: 'Focus', plan: 'Plan', deadline: 'Deadlin
 
 function dayEvents(k) {
   const ev = [], c = cur();
-  const at = (ms, kind, text, sub, cls) => ev.push({ t: ms, kind, text, sub: sub || '', cls: cls || '' });
+  const at = (ms, kind, text, sub, cls) => ev.push({ t: ms, kind, text: tr(text), sub: tr(sub || ''), cls: cls || '' });
   all('task').forEach(t => {
-    if (t.done && t.doneAt && keyOf(t.doneAt) === k) at(t.doneAt, 'task', 'Completed: ' + t.title, t.tag ? '#' + t.tag : '');
-    if (t.created && keyOf(t.created) === k && !String(t.id).startsWith('seed-')) at(t.created, 'task', 'Added task: ' + t.title, t.due ? 'for ' + relDay(t.due).toLowerCase() : '', 'dim');
+    if (t.done && t.doneAt && keyOf(t.doneAt) === k) at(t.doneAt, 'task', 'Completed: ' + mk(t.title), t.tag ? '#' + dn(t.tag) : '');
+    if (t.created && keyOf(t.created) === k && !String(t.id).startsWith('seed-')) at(t.created, 'task', 'Added task: ' + mk(t.title), t.due ? 'for ' + relDay(t.due).toLowerCase() : '', 'dim');
   });
-  all('sess').forEach(x => { if (keyOf(x.start) === k) at(x.start, 'focus', `${typeOf(x.cat).id ? typeOf(x.cat).n : 'Focus'}${x.label ? ': ' + x.label : ''}`, `${hm(x.start)}–${hm(endOf(x))} · ${dur(x.min)}${x.note ? ' · ' + x.note : ''}`); });
+  all('sess').forEach(x => { if (keyOf(x.start) === k) at(x.start, 'focus', `${typeOf(x.cat).id ? mk(typeOf(x.cat).n) : 'Focus'}${x.label ? ': ' + mk(x.label) : ''}`, `${hm(x.start)}–${hm(endOf(x))} · ${dur(x.min)}${x.note ? ' · ' + mk(x.note) : ''}`); });
   if (k <= today()) planFor(k).filter(p => !p.created || keyOf(p.created) <= k).forEach(p => {
     const d = parseKey(k); const [h, m] = p.s.split(':').map(Number); d.setHours(h, m, 0, 0);
-    at(d.getTime(), 'plan', p.n, `planned ${p.s}–${p.e}${p.src && ttMore(p) ? ' · ' + ttMore(p) : ''}`, 'dim');
+    at(d.getTime(), 'plan', mk(p.n), `planned ${p.s}–${p.e}${p.src && ttMore(p) ? ' · ' + mk(ttMore(p)) : ''}`, 'dim');
   });
   all('dl').forEach(d => {
-    if (d.d === k) at(parseKey(k).setHours(23, 59, 0, 0), 'deadline', 'Deadline: ' + d.n, d.done ? 'done' : k < today() ? 'missed' : 'due', d.done ? '' : 'hot');
-    if (d.done && d.doneAt && keyOf(d.doneAt) === k) at(d.doneAt, 'deadline', 'Deadline met: ' + d.n, d.d === k ? 'on the day' : diffDays(d.d, k) > 0 ? plural(diffDays(d.d, k), 'day') + ' early' : 'late');
+    if (d.d === k) at(parseKey(k).setHours(23, 59, 0, 0), 'deadline', 'Deadline: ' + mk(d.n), d.done ? 'done' : k < today() ? 'missed' : 'due', d.done ? '' : 'hot');
+    if (d.done && d.doneAt && keyOf(d.doneAt) === k) at(d.doneAt, 'deadline', 'Deadline met: ' + mk(d.n), d.d === k ? 'on the day' : diffDays(d.d, k) > 0 ? plural(diffDays(d.d, k), 'day') + ' early' : 'late');
   });
   all('goal').forEach(g => {
-    if (g.created && keyOf(g.created) === k && !String(g.id).startsWith('seed-')) at(g.created, 'goal', 'New goal: ' + g.n, g.cat || '');
-    (g.ms || []).forEach(m => { if (m.d && m.at && keyOf(m.at) === k) at(m.at, 'goal', 'Milestone: ' + m.t, g.n); });
-    if (g.done && g.doneAt && keyOf(g.doneAt) === k) at(g.doneAt, 'goal', 'Goal achieved: ' + g.n, g.cat || '');
+    if (g.created && keyOf(g.created) === k && !String(g.id).startsWith('seed-')) at(g.created, 'goal', 'New goal: ' + mk(g.n), g.cat || '');
+    (g.ms || []).forEach(m => { if (m.d && m.at && keyOf(m.at) === k) at(m.at, 'goal', 'Milestone: ' + mk(m.t), mk(g.n)); });
+    if (g.done && g.doneAt && keyOf(g.doneAt) === k) at(g.doneAt, 'goal', 'Goal achieved: ' + mk(g.n), g.cat || '');
   });
-  all('habit').forEach(h => { const v = h.days && h.days[k]; if (v) at(typeof v === 'number' && keyOf(v) === k ? v : parseKey(k).setHours(12, 0, 0, 0), 'habit', h.n, 'habit done'); });
-  all('wo').forEach(w => { if (w.date === k) at(w.created && keyOf(w.created) === k ? w.created : parseKey(k).setHours(18, 0, 0, 0), 'body', `${w.kind} · ${dur(w.min)}`, w.note || 'workout'); });
-  all('tx').forEach(t => { if (t.date === k) at(t.created && keyOf(t.created) === k ? t.created : parseKey(k).setHours(12, 0, 0, 0), 'money', `${t.kind === 'in' ? '+' : t.kind === 'adj' ? '±' : '−'}${dec(Math.abs(t.amt))} ${c} · ${t.note || t.cat}`, t.kind === 'in' ? 'income' : t.kind === 'adj' ? 'balance adjusted' : t.cat); });
+  all('habit').forEach(h => { const v = h.days && h.days[k]; if (v) at(typeof v === 'number' && keyOf(v) === k ? v : parseKey(k).setHours(12, 0, 0, 0), 'habit', mk(h.n), 'habit done'); });
+  all('wo').forEach(w => { if (w.date === k) at(w.created && keyOf(w.created) === k ? w.created : parseKey(k).setHours(18, 0, 0, 0), 'body', `${w.kind} · ${dur(w.min)}`, mk(w.note || '') || 'workout'); });
+  all('tx').forEach(t => { if (t.date === k) at(t.created && keyOf(t.created) === k ? t.created : parseKey(k).setHours(12, 0, 0, 0), 'money', `${t.kind === 'in' ? '+' : t.kind === 'adj' ? '±' : '−'}${dec(Math.abs(t.amt))} ${c} · ${mk(t.note || t.cat)}`, t.kind === 'in' ? 'income' : t.kind === 'adj' ? 'balance adjusted' : t.cat); });
   const d = R('day:' + k);
   if (d) {
-    if (d.line) at(d.lineAt && keyOf(d.lineAt) === k ? d.lineAt : parseKey(k).setHours(22, 0, 0, 0), 'journal', '“' + d.line + '”', 'one line');
+    if (d.line) at(d.lineAt && keyOf(d.lineAt) === k ? d.lineAt : parseKey(k).setHours(22, 0, 0, 0), 'journal', mk(PL ? '„' + d.line + '”' : '“' + d.line + '”'), 'one line');
   }
   return ev.sort((a, b) => a.t - b.t);
 }
@@ -73,9 +73,9 @@ let gal = null;
 let galSig = [], glowC = null;
 function glowDot() { if (glowC) return glowC; glowC = document.createElement('canvas'); glowC.width = glowC.height = 64; const g = glowC.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(215,225,255,.5)'); r.addColorStop(1, 'rgba(215,225,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return glowC; }
 function drawGalaxy(cv, intro) {
-  const box = cv.parentElement, dpr = Math.min((devicePixelRatio || 1) * Z, 2), W = box.clientWidth, H = box.clientHeight;
+  const box = cv.parentElement, dpr = Math.min((devicePixelRatio || 1) * Z, 2) * Math.min(gz.s, 3), W = box.clientWidth, H = box.clientHeight;
   // nothing it shows has changed? then leave the picture alone
-  const sg = [cv, index(), W, H, L.vDay, L.vLayer, today()]; if (!intro && sg.every((v, i) => v === galSig[i])) return; galSig = sg;
+  const sg = [cv, index(), W, H, L.vDay, L.vLayer, today(), Math.min(gz.s, 3)]; if (!intro && sg.every((v, i) => v === galSig[i])) return; galSig = sg;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
   const t0 = today(), f = firstDay(), span = Math.max(1, diffDays(t0, f) + 1), N = Math.max(span, 60);
@@ -127,8 +127,8 @@ function drawGalaxy(cv, intro) {
 }
 function galaxyHit(e) {
   if (!gal) return null;
-  const r = gal.cv.getBoundingClientRect(), mx = (e.clientX - r.left) / Z, my = (e.clientY - r.top) / Z;
-  let best = null, bd = 18 * 18;
+  const r = gal.cv.getBoundingClientRect(), k = r.width / gal.W, mx = (e.clientX - r.left) / k, my = (e.clientY - r.top) / k;
+  let best = null, bd = 324 / gz.s;
   gal.stars.forEach(s => { if (s.sc < 0) return; const d = (s.x - mx) ** 2 + (s.y - my) ** 2; if (d < bd) { bd = d; best = s; } });
   return best;
 }
@@ -157,7 +157,7 @@ function vaultDay(k) {
   const spent = all('tx').filter(t => t.date === k && t.kind === 'out').reduce((a, t) => a + t.amt, 0), hb = habits().filter(h => h.days && h.days[k]).length;
   const st = [focus && [dur(focus), 'focus'], tasksDone && [tasksDone, 'tasks done'], hb && [hb, 'habits'], d.sleepH && [dec(d.sleepH, 1) + ' h', 'sleep'], d.steps && [num(d.steps), 'steps'], d.water && [num(d.water) + ' ml', 'water'], spent && [dec(spent, 0) + ' ' + cur(), 'spent'], d.energy && [ENERGY[d.energy - 1], 'energy']].filter(Boolean).slice(0, 6);
   const part = [['Morning', 0, 12], ['Afternoon', 12, 18], ['Evening', 18, 24]].map(([n, a, b]) => [n, shown.filter(e => { const h = new Date(e.t).getHours(); return h >= a && h < b; })]).filter(p => p[1].length);
-  return `<div class="vd-h">${d.mood != null ? moon(MOON_F[d.mood], 64) : `<span class="vd-nm">${parseKey(k).getDate()}</span>`}<div><h2>${relDay(k) === fmtDate(k, { day: false }) ? DAYS[parseKey(k).getDay()] : relDay(k)}</h2><span>${MON[parseKey(k).getMonth()]} ${parseKey(k).getDate()}, ${parseKey(k).getFullYear()}${d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() + ' day' : ''}</span></div>
+  return `<div class="vd-h">${d.mood != null ? moon(MOON_F[d.mood], 64) : `<span class="vd-nm">${parseKey(k).getDate()}</span>`}<div><h2>${relDay(k) === fmtDate(k, { day: false }) ? DAYS[parseKey(k).getDay()] : relDay(k)}</h2><span>${PL ? unmk(longDate(parseKey(k), 1)).replace(/^[^,]+, /, '') : `${MON[parseKey(k).getMonth()]} ${parseKey(k).getDate()}, ${parseKey(k).getFullYear()}`}${d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() + ' day' : ''}</span></div>
       <div class="daynav"><button class="ic" data-act="v-day" data-v="-1" aria-label="Previous day">‹</button><button class="ic" data-act="v-day" data-v="1" ${k >= today() ? 'disabled' : ''} aria-label="Next day">›</button></div></div>
     <div class="list" data-scroll="vday">
       ${d.line ? `<blockquote>${esc(d.line)}</blockquote>` : ''}
@@ -210,7 +210,7 @@ function searchAll(q) {
   q = q.toLowerCase(); const out = [], c = cur();
   const hit = s => s && String(s).toLowerCase().includes(q);
   all('task').forEach(t => { if (hit(t.title) || hit(t.notes) || hit(t.tag)) out.push({ k: t.done && t.doneAt ? keyOf(t.doneAt) : keyOf(t.created || Date.now()), kind: 'task', text: t.title, sub: t.done ? 'completed' : 'open task' }); });
-  all('day').forEach(d => { if (hit(d.line) || (d.tags || []).some(hit)) out.push({ k: d.date, kind: 'journal', text: d.line || (d.tags || []).map(x => '#' + x).join(' '), sub: d.mood != null ? MOODS[d.mood] : '' }); });
+  all('day').forEach(d => { if (hit(d.line) || (d.tags || []).some(x => hit(x) || hit(dn(x)))) out.push({ k: d.date, kind: 'journal', text: d.line || (d.tags || []).map(x => '#' + dn(x)).join(' '), sub: d.mood != null ? MOODS[d.mood] : '' }); });
   all('sess').forEach(x => { if (hit(x.label) || hit(x.note) || hit(typeOf(x.cat).n)) out.push({ k: keyOf(x.start), kind: 'focus', text: x.label || typeOf(x.cat).n, sub: dur(x.min) }); });
   all('tx').forEach(t => { if (hit(t.note) || hit(t.cat)) out.push({ k: t.date, kind: 'money', text: t.note || t.cat, sub: `${t.kind === 'in' ? '+' : '−'}${dec(Math.abs(t.amt))} ${c}` }); });
   all('goal').forEach(g => { if (hit(g.n) || hit(g.why) || (g.ms || []).some(m => hit(m.t))) out.push({ k: keyOf(g.created || Date.now()), kind: 'goal', text: g.n, sub: g.done ? 'achieved' : goalP(g) + '%' }); });
@@ -232,8 +232,8 @@ VIEWS.vault = {
       const res = searchAll(q), cnt = {}; res.forEach(r => { cnt[r.kind] = (cnt[r.kind] || 0) + 1; }); const kf = cnt[L.vKind] ? L.vKind : '', l = kf ? res.filter(r => r.kind === kf) : res, by = {};
       l.forEach(r => { const a = r.k.slice(0, 7); (by[a] = by[a] || []).push(r); });
       const mark = s => { const i = s.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length)); };
-      head = `<div class="tph"><h2>“${esc(q)}”</h2><span class="meta">${res.length === 150 ? 'first 150 results' : plural(res.length, 'result')}</span></div><div class="tags">${Object.keys(cnt).map(c => `<button class="tg ${kf === c ? 'on' : ''}" data-act="v-kind" data-v="${c}">${VKINDS[c]} ${cnt[c]}</button>`).join('')}</div>`;
-      main = `<div class="list" data-scroll="vres">${Object.keys(by).map(a => `<div class="gl"><b>${MON[+a.slice(5) - 1]} ${a.slice(0, 4)}</b></div>${by[a].map(r => `<button class="vr ${r.k === k ? 'sel' : ''}" data-act="v-pick" data-k="${r.k}"><span class="vr-d"><b>${+r.k.slice(8)}</b>${DAY3[parseKey(r.k).getDay()]}</span><i class="k-${r.kind}"></i><span class="vr-t"><b>${mark(r.text)}</b><small>${VKINDS[r.kind]}${r.sub ? ' · ' + esc(r.sub) : ''}</small></span></button>`).join('')}`).join('') || empty('Nothing found. Try a shorter word.')}</div>`;
+      head = `<div class="tph"><h2>${PL ? '„' : '“'}${esc(q)}”</h2><span class="meta">${res.length === 150 ? 'first 150 results' : plural(res.length, 'result')}</span></div><div class="tags">${Object.keys(cnt).map(c => `<button class="tg ${kf === c ? 'on' : ''}" data-act="v-kind" data-v="${c}">${tr(VKINDS[c])} ${cnt[c]}</button>`).join('')}</div>`;
+      main = `<div class="list" data-scroll="vres">${Object.keys(by).map(a => `<div class="gl"><b>${MON[+a.slice(5) - 1]} ${a.slice(0, 4)}</b></div>${by[a].map(r => `<button class="vr ${r.k === k ? 'sel' : ''}" data-act="v-pick" data-k="${r.k}"><span class="vr-d"><b>${+r.k.slice(8)}</b>${DAY3[parseKey(r.k).getDay()]}</span><i class="k-${r.kind}"></i><span class="vr-t"><b>${mark(r.text)}</b><small>${VKINDS[r.kind]}${r.sub ? ' · ' + esc(tr(r.sub)) : ''}</small></span></button>`).join('')}`).join('') || empty('Nothing found. Try a shorter word.')}</div>`;
     } else {
       head = `<div class="mnv">${view === 'galaxy' ? `<h2>${plural(diffDays(today(), firstDay()) + 1, 'day')}</h2>` : `<button class="ic" data-act="v-step" data-v="-1" aria-label="Earlier">‹</button><h2>${view === 'year' ? y : MON[m - 1] + ' ' + y}</h2><button class="ic" data-act="v-step" data-v="1" ${(view === 'year' ? String(y) >= nowM.slice(0, 4) : mk >= nowM) ? 'disabled' : ''} aria-label="Later">›</button>${k !== today() || mk !== nowM ? '<button class="ic" data-act="v-step" data-v="0">Today</button>' : ''}`}</div>
         <div class="daynav"><select class="tsel" data-ch="v-layer" aria-label="What the brightness shows" title="What the brightness shows">${LAYERS.map(([i, l]) => `<option value="${i}" ${(L.vLayer || 'all') === i ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="segs">${[['month', 'Month'], ['year', 'Year'], ['galaxy', 'Galaxy']].map(([v, l]) => `<button class="seg ${view === v ? 'on' : ''}" data-act="v-view" data-v="${v}">${l}</button>`).join('')}</div></div>`;
@@ -254,8 +254,8 @@ VIEWS.vault = {
       if (!s) { tip.classList.remove('on'); cv.style.cursor = ''; return; }
       cv.style.cursor = 'pointer';
       const d = R('day:' + s.k);
-      tip.innerHTML = `<b>${fmtDate(s.k, { year: true })}</b><span>${gCount(s.k)}${d && d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() : ''}</span>${d && d.line ? `<em>“${esc(d.line.slice(0, 90))}”</em>` : ''}`;
-      tip.style.left = s.x + 'px'; tip.style.top = s.y + 'px'; tip.classList.add('on');
+      tip.innerHTML = `<b>${fmtDate(s.k, { year: true })}</b><span>${gCount(s.k)}${d && d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() : ''}</span>${d && d.line ? `<em>${PL ? '„' : '“'}${esc(d.line.slice(0, 90))}”</em>` : ''}`;
+      tip.style.left = (s.x - gal.W / 2) * gz.s + gal.W / 2 + gz.x + 'px'; tip.style.top = (s.y - gal.H / 2) * gz.s + gal.H / 2 + gz.y + 'px'; tip.classList.add('on');
     });
     cv.addEventListener('mouseleave', () => tip.classList.remove('on'));
     cv.addEventListener('click', e => { const s = galaxyHit(e); if (s) { L.vDay = s.k; L.vMon = monthKey(s.k); L.vFilt = 'all'; saveL(); render(false); } });

@@ -82,7 +82,7 @@ const Sync = {
     const el = $('#syncBtn'); if (!el) return;
     const txt = { local: 'Local only', pending: 'Saving…', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline', error: 'Sync problem', demo: 'Demo data' }[this.status] || '';
     el.className = 'sync s-' + this.status; $('#syncTxt').textContent = txt;
-    el.title = DEMO ? 'Sample data â€” your own data is safe and comes back when you turn demo off' : this.user ? `Signed in as ${this.user.email}${this.err ? ' — ' + this.err : ''}` : 'Sign in to sync between your devices';
+    el.title = DEMO ? 'Sample data — your own data is safe and comes back when you turn demo off' : this.user ? `Signed in as ${this.user.email}${this.err ? ' — ' + this.err : ''}` : 'Sign in to sync between your devices';
   },
   async signIn(email, pass) { const { error } = await this.client.auth.signInWithPassword({ email, password: pass }); if (error) throw error; },
   async signUp(email, pass) {

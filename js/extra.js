@@ -2,16 +2,16 @@
 /* ==========================================================================
    EXTRAS — quick bar (Ctrl+K), guided tour, start animation, written guide
    ========================================================================== */
-const GUIDE = [
-  ['Days', ['The same ring for any day. Scroll the mouse wheel over it, or press <b>← →</b>, to move through the past and the future.', 'The plan is on the left and what you focused on is on the right. Point at a row and it lights up on the ring.', 'Events at the same time sit next to each other. Filled means planned, outlined means a task with a time.', 'Every event keeps its own colour. Click it to choose another one.']],
+const GUIDE = PL ? GUIDE_PL : [
+  ['Days', ['The same ring for any day. Scroll the mouse wheel over it, <b>grab and turn it</b>, or press <b>← →</b>, to move through the past and the future.', 'Grab an event on the ring and move it to another time.', 'The plan is on the left and what you focused on is on the right. Point at a row and it lights up on the ring.', 'Events at the same time sit next to each other. Filled means planned, outlined means a task with a time.', 'Every event keeps its own colour. Click it to choose another one.']],
   ['Today', ['The ring is your 24 hours. The outer band is your plan, with the names around it. The inner band is what you really focused on, one colour per type of work.', 'Add a block with <b>14:00–15:30 Gym</b>. End it with <b>daily</b>, <b>weekdays</b> or <b>weekly</b> to repeat it.', 'Drag a task from the left onto the ring to give it a time.', 'Mood, energy and habits under the ring are one tap each.', '<b>Timetable</b> under the ring imports your classes from an .ics file, for example from USOSweb. Import a newer file to update them.', 'Click any block, task or deadline to change it.']],
   ['Tasks', ['Type naturally: <b>lab report fri 14:00 !1 #physics</b>. !1 is high priority, # is a tag.', '<b>every day</b>, <b>every mon</b> or <b>every month</b> makes it come back after you finish it.', 'Today is on the left, everything coming up is on the right. Drag a task across to move it.', 'The buttons next to the add field choose the day for new tasks.', 'Click a task and it opens right there: date, time, steps and notes. Click it again, or press <b>Esc</b>, to close it.', '<b>↑ ↓</b> moves through the list, <b>Enter</b> opens.']],
   ['Focus', ['Tap a type of work and it starts. Tap it again to pause.', 'Doing something else now? Tap that. The last block is saved with its times and the next one starts.', 'Forgot to track? Type <b>9-10:30 study integrals</b> or <b>45m coding</b>, drag around the ring, or fill a gap in the log.', '<b>Week</b> shows seven days side by side. Copy gives you the week as text.', 'Click a block to change its type, times or note.']],
   ['Journal', ['Pick a moon for your mood, write one sentence, tag the day.', 'Click any day in the year to open it in the Vault.', 'The year is a ring of light: every ray is a day, longer and brighter means better. Point at it to read the day.', 'Mood and energy draw two lines. Switch between 30 days, 90 days and the year.']],
-  ['Vault', ['Click a day in the calendar and its whole story is on the right.', 'Brighter days had more in them. The coloured dots tell you what.', 'The search field looks through everything you ever wrote.', '<b>← → ↑ ↓</b> walks through the days. Year and Galaxy show the bigger picture.']],
+  ['Vault', ['Click a day in the calendar and its whole story is on the right.', 'Brighter days had more in them. The coloured dots tell you what.', 'The search field looks through everything you ever wrote.', '<b>← → ↑ ↓</b> walks through the days. Year and Galaxy show the bigger picture.', 'In the Galaxy the wheel comes closer, hold and move to look around, double click to go back.']],
   ['Money', ['Add an expense in two steps: amount, category. Known notes pick the category for you.', 'Open a transaction and press <b>Repeat every month</b> for rent or subscriptions.', 'Tap the balance to match it with your bank.']],
   ['Goals & Body', ['Body and Money are hidden at first. Turn them on in Settings, Tabs.', 'Goals move forward with milestones, habits with a weekly target.']],
-  ['Keyboard', ['<b>Ctrl K</b> quick bar: add, jump, start, search', '<b>1–8</b> switch tabs, <b>N</b> new item, <b>Esc</b> close', '<b>← →</b> day before and after', '<b>Space</b> start or pause on Focus']],
+  ['Keyboard & mouse', ['<b>Ctrl K</b> quick bar: add, jump, start, search', '<b>1–8</b> or <b>Q E</b> switch tabs, <b>N</b> new item, <b>Esc</b> close', '<b>W A S D</b> or arrows walk around the page, <b>Enter</b> opens, <b>Space</b> completes', '<b>Space</b> start or pause on Focus', '<b>M</b> music, <b>F</b> full screen', 'The wheel changes tabs, days, months and the volume. Grab an empty place in a list to move it.']],
 ];
 
 /* ---------- quick bar ---------- */
@@ -19,7 +19,7 @@ let qb = null;
 function qbItems(q) {
   const o = [], s = q.trim(), l = s.toLowerCase();
   const it = (k, t, sub, run) => o.push({ k, t, sub, run });
-  const tabs = [...visTabs(), ['settings', 'Settings']].filter(t => !l || t[1].toLowerCase().startsWith(l));
+  const tabs = [...visTabs(), ['settings', 'Settings']].filter(t => !l || t[1].toLowerCase().startsWith(l) || tr(t[1]).toLowerCase().startsWith(l));
   if (l) if ('timetable'.startsWith(l) || 'import timetable'.startsWith(l)) it('Open', 'Timetable', 'import your classes', () => ACT['tt-open']());
   if (s) {
     const p = parseTask(s), mny = s.match(/^(\d+(?:[.,]\d{1,2})?)\s+(.+)$/);
@@ -30,7 +30,7 @@ function qbItems(q) {
       it('Start now', s, 'focus · ' + typeOf(typeFor(s) || T.cat || (ftypes()[0] || {}).id).n, () => { if (active()) tmFinish(Date.now(), true); T.label = s; T.taskId = ''; T.cat = typeFor(s) || T.cat; tmStart(); toast('Started'); });
     }
     openTasks().filter(t => t.title.toLowerCase().includes(l)).slice(0, 4).forEach(t => it('Open', t.title, t.due ? relDay(t.due) : 'no date', () => { openDrawer('task', t.id); return false; }));
-    if (l.length > 1 && isVis('vault')) it('Search', `“${s}” in everything`, 'vault', () => { L.vKind = ''; L.vq = s; saveL(); go('vault'); return false; });
+    if (l.length > 1 && isVis('vault')) it('Search', PL ? `„${s}” wszędzie` : `“${s}” in everything`, 'vault', () => { L.vKind = ''; L.vq = s; saveL(); go('vault'); return false; });
   } else {
     it(T.run ? 'Pause' : 'Start', T.run ? typeOf(T.cat).n : 'Focus', '', () => { tmToggle(); });
     tabs.forEach(t => it('Go to', t[1], '', () => { go(t[0]); return false; }));
@@ -39,7 +39,7 @@ function qbItems(q) {
 }
 function qbPaint() {
   const l = qb.items = qbItems($('#qbIn').value); qb.i = clamp(qb.i, 0, Math.max(0, l.length - 1));
-  $('#qbList').innerHTML = l.map((x, i) => `<button class="qi ${i === qb.i ? 'on' : ''}" data-i="${i}"><small>${x.k}</small><b>${esc(x.t)}</b><span>${esc(x.sub || '')}</span></button>`).join('');
+  $('#qbList').innerHTML = l.map((x, i) => `<button class="qi ${i === qb.i ? 'on' : ''}" data-i="${i}"><small>${x.k}</small><b>${esc(/^(Go to|Start|Pause)$/.test(x.k) || x.t === 'Timetable' ? tr(x.t) : x.t)}</b><span>${esc(tr(x.sub || ''))}</span></button>`).join('');
 }
 function qbOpen() {
   if (qb) return; hideTip(); const e = $('#qb'); qb = { i: 0, items: [], from: document.activeElement };
@@ -59,10 +59,10 @@ $('#qb').addEventListener('keydown', e => {
 });
 
 /* ---------- guided tour ---------- */
-const TOUR = [
+const TOUR = PL ? TOUR_PL : [
   ['today', '.h-orbit', 'Your day', 'The ring is 24 hours. Outer band: your plan. Inner band: what you really focused on. Mood, energy and habits are one tap below it. Add a block at the bottom, like “14:00–15:30 Gym”.'],
   ['today', '.h-tasks', 'Tasks for today', 'Type “lab report fri 14:00 !1” and the date, time and priority are understood. Drag a task onto the ring to plan it.'],
-  ['days', '.dy-c', 'Any day, past or future', 'Scroll on the ring to move day by day. The plan is on the left, your focus log on the right.'],
+  ['days', '.dy-c', 'Any day, past or future', 'Scroll on the ring, or grab and turn it, to move day by day. The plan is on the left, your focus log on the right.'],
   ['tasks', '.tp-a', 'One field for everything', 'Type it, choose the day, press Enter. Words like “fri 14:00 !1” work too.'],
   ['tasks', '.tp-l', 'Today', 'Only what matters now. Click a task to open its date, steps and notes right in the list.'],
   ['tasks', '.tp-r', 'Coming up', 'The next days, later, and things without a date. Drag a task to another day, or to Today.'],
@@ -76,7 +76,8 @@ const TOUR = [
   ['vault', '.vp-m', 'Every day you lived', 'Click a day. Brighter means more happened, the dots show what.'],
   ['vault', '.vp-s', 'Find anything', 'Tasks, sentences, purchases, sessions: one search looks through all of it.'],
   [null, '#qkBtn', 'Quick bar', 'Press Ctrl K anywhere to add a task, log an expense, jump to a tab or search.'],
-  [null, '.gear', 'Make it yours', 'Tabs, colours, background, types of work and more are in Settings. This tour lives there too.'],
+  [null, '#musBtn', 'Music and sounds', 'Click to turn the music on or off. The wheel changes the volume.'],
+  [null, '.gear', 'Make it yours', 'Tabs, colours, language, sound, types of work and more are in Settings. This tour lives there too.'],
 ];
 let tour = null;
 ACT.tour = () => { tour = { i: 0, l: TOUR.filter(s => !s[0] || isVis(s[0])), back: route }; tourShow(); return false; };
@@ -107,7 +108,8 @@ addEventListener('resize', () => { if (tour) tourShow(); });
 
 /* ---------- start animation ----------
    1 a point of light in the dark  2 it opens into a ring while dust falls into orbit
-   3 your greeting  4 the ring flies to its place and becomes the ring of the page.
+   3 the ring fills with grooves: a record of light, and the needle comes down
+   4 your greeting  5 the record flies to its place and becomes the ring of the page.
    All light is drawn by the graphics chip in bg.js. The page itself is laid out before
    the first frame and only fades in as a handful of finished layers, so nothing stutters. */
 let introOn = false;
@@ -130,11 +132,11 @@ function introPlay() {
   };
   const start = () => {
     if (step) return; step = 1; const n = nowMin(), noon = SET().ringt === 'noon' ? .5 : 0;
-    BG.intro({ R: .2, a0: (n / 1440 + noon) % 1 });
-    setTimeout(() => { if (step === 1) BG.warp(1.5, 1900); }, 620 * slow);
-    $$('span', word).forEach((s, i) => an(s, [{ opacity: 0, transform: `translateX(${(i - 3) * 13}px)` }, { opacity: 1, transform: 'none' }], { duration: 1150, delay: 1180 * slow + Math.abs(i - 3) * 55 }));
-    an(hello, [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }], { duration: 900, delay: 1700 * slow });
-    tm = setTimeout(land, slow < 1 ? 1750 : 2950);
+    const rec = slow === 1; snd('intro'); BG.intro({ R: rec ? .25 : .2, a0: (n / 1440 + noon) % 1, rec });
+    setTimeout(() => { if (step === 1) BG.warp(rec ? .7 : 1.5, 1900); }, 620 * slow); if (rec) setTimeout(() => { if (step === 1) { BG.warp(1.7, 2300); snd('land'); } }, 3150);
+    $$('span', word).forEach((s, i) => an(s, [{ opacity: 0, transform: `translateX(${(i - 3) * 13}px)` }, { opacity: 1, transform: 'none' }], { duration: 1150, delay: (rec ? 3200 : 1180 * slow) + Math.abs(i - 3) * 70 }));
+    an(hello, [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }], { duration: 1000, delay: rec ? 3800 : 1700 * slow });
+    tm = setTimeout(land, rec ? 5300 : 1750);
   };
   // wait for the letters to be loaded, and two calm frames, before the clock starts
   Promise.race([document.fonts ? document.fonts.ready : 0, new Promise(r => setTimeout(r, 500))]).then(() => requestAnimationFrame(() => requestAnimationFrame(start)));

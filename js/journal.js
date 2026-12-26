@@ -6,7 +6,7 @@
 const MOODS = ['Awful', 'Low', 'Okay', 'Good', 'Great'];
 const MOON_F = [0, 0.22, 0.5, 0.78, 1];
 const ENERGY = ['Drained', 'Low', 'Okay', 'Good', 'Charged'];
-const PROMPTS = ['What made today worth remembering?', 'One thing you learned today?', 'What are you grateful for today?', 'What drained you, what charged you?', 'If today had a title, what would it be?', 'What did you do that future you will thank you for?', 'What surprised you today?', 'Who made today better?', 'What would you do differently?', 'What are you looking forward to?', 'What felt easy today?', 'What did you finally do?', 'What is on your mind right now?'];
+const PROMPTS = PL ? ['Co sprawiło, że warto zapamiętać ten dzień?', 'Czego nowego dziś się uczysz?', 'Za co dziś czujesz wdzięczność?', 'Co odebrało Ci siły, a co ich dodało?', 'Gdyby ten dzień miał tytuł, to jaki?', 'Za co podziękujesz sobie w przyszłości?', 'Co Cię dziś zaskoczyło?', 'Kto sprawił, że ten dzień był lepszy?', 'Co można było zrobić inaczej?', 'Na co czekasz?', 'Co przyszło dziś z łatwością?', 'Co wreszcie się udało?', 'Co teraz chodzi Ci po głowie?'] : ['What made today worth remembering?', 'One thing you learned today?', 'What are you grateful for today?', 'What drained you, what charged you?', 'If today had a title, what would it be?', 'What did you do that future you will thank you for?', 'What surprised you today?', 'Who made today better?', 'What would you do differently?', 'What are you looking forward to?', 'What felt easy today?', 'What did you finally do?', 'What is on your mind right now?'];
 const promptFor = k => PROMPTS[Math.abs(Math.floor(parseKey(k) / 864e5) + (L.jShift || 0)) % PROMPTS.length];
 ACT['j-shift'] = () => { L.jShift = (L.jShift || 0) + 1; saveL(); };
 ACT['j-edit'] = el => { L.jDay = el.dataset.k; saveL(); go('journal'); return false; };
@@ -50,7 +50,7 @@ ACT['j-day'] = el => { const v = +el.dataset.v, c = L.jDay && L.jDay <= today() 
 ACT['j-year'] = el => { L.jYear = (L.jYear || new Date().getFullYear()) + (+el.dataset.v); saveL(); };
 let yCache = { sig: '', grid: '' };
 ACT['open-cell'] = (el, e) => { const c = e.target.closest('[data-k]'); return c && c.dataset.k <= today() ? ACT['open-day'](c) : false; };
-const dayTip = k => { const x = R('day:' + k); return `${fmtDate(k)}${x && x.mood != null ? ' · ' + MOODS[x.mood] : ''}${x && x.line ? ' — ' + x.line.slice(0, 80) : ''}`; };
+const dayTip = k => { const x = R('day:' + k); return `${fmtDate(k)}${x && x.mood != null ? ' · ' + tr(MOODS[x.mood]) : ''}${x && x.line ? ' — ' + x.line.slice(0, 80) : ''}`; };
 ACT['open-day'] = el => { L.vDay = el.dataset.k; L.vMon = monthKey(el.dataset.k); L.vq = ''; L.vFilt = 'all'; saveL(); if (!isVis('vault')) { L.jDay = el.dataset.k; return; } go('vault'); return false; };
 
 /* ---------- mood and energy over time ---------- */
@@ -72,7 +72,7 @@ function feelChart(byDate, days) {
   const M = pts('mood'), E = pts('energy'); if (M.length + E.length < 2) return empty('Pick a moon and your energy for a few days, and two lines will draw themselves here.');
   const dm = curve(M), de = curve(E);
   const ticks = n <= 30 ? [0, 7, 14, 21, n - 1] : n <= 90 ? [0, 22, 45, 67, n - 1] : [0, 91, 182, 273, n - 1];
-  const hit = n > 100 ? '' : ks.map((k, i) => { const a = get.mood(k), b = get.energy(k); return `<i style="left:${X(i)}%" data-tip="${esc(`${fmtDate(k)} · ${a != null ? MOODS[a] : 'no mood'} · ${b != null ? 'energy ' + ENERGY[b].toLowerCase() : 'no energy set'}`)}"></i>`; }).join('');
+  const hit = n > 100 ? '' : ks.map((k, i) => { const a = get.mood(k), b = get.energy(k); return `<i style="left:${X(i)}%" data-tip="${esc(`${fmtDate(k)} · ${tr(a != null ? MOODS[a] : 'no mood')} · ${tr(b != null ? 'energy ' + ENERGY[b].toLowerCase() : 'no energy set')}`)}"></i>`; }).join('');
   return `<div class="fc"><div class="fc-y">${[4, 3, 2, 1, 0].map(i => `<span title="${MOODS[i]}">${moon(MOON_F[i], 16)}</span>`).join('')}</div>
     <div class="fc-p" style="--n:${n}"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${[0, 1, 2, 3, 4].map(v => `<path class="fc-g" d="M0 ${Y(v)}H100"/>`).join('')}${dm ? `<path class="fc-a" d="${dm}L${M[M.length - 1][0].toFixed(2)} 100L${M[0][0].toFixed(2)} 100Z"/>` : ''}${de ? `<path class="fc-e" d="${de}"/>` : ''}${dm ? `<path class="fc-m" d="${dm}"/>` : ''}</svg>${hit}</div>
     <div class="fc-x">${ticks.map(i => `<span style="left:${X(i)}%">${i === n - 1 ? 'Today' : n > 100 ? MON3[parseKey(ks[i]).getMonth()] : fmtDate(ks[i], { day: false })}</span>`).join('')}</div></div>`;
@@ -155,7 +155,7 @@ VIEWS.journal = {
         ${feelChart(byDate, rg)}
         <div class="fc-l"><span><i class="lm"></i>Mood</span><span><i class="le"></i>Energy</span>${rg > 30 ? `<small>smoothed over ${rg > 90 ? 'three weeks' : 'a week'}</small>` : ''}</div>
         <div class="two">
-          <div><div class="sub-h">By weekday</div>${bars(wdMood.slice(1).concat(wdMood[0]), { h: 48, min: 4, labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], tips: [1, 2, 3, 4, 5, 6, 0].map(w => `${DAYS[w]}: ${wdMood[w] ? MOODS[Math.round(wdMood[w])] : '—'}`) })}</div>
+          <div><div class="sub-h">By weekday</div>${bars(wdMood.slice(1).concat(wdMood[0]), { h: 48, min: 4, labels: WL, tips: [1, 2, 3, 4, 5, 6, 0].map(w => `${DAYS[w]}: ${wdMood[w] ? tr(MOODS[Math.round(wdMood[w])]) : '—'}`) })}</div>
           <div><div class="sub-h">Your days were about <small>90 days</small></div>${topTags.map(([t, n]) => { const mm = tagMood[t]; const a = mm && mm.length ? mm.reduce((x, y) => x + y, 0) / mm.length : null; return `<div class="hbar"><span>${t}</span><i><i style="width:${n / topTags[0][1] * 100}%"></i></i><b>${n}×${a != null ? ' · ' + MOODS[Math.round(a)].toLowerCase() : ''}</b></div>`; }).join('') || empty('Tag your days to see patterns.')}</div>
         </div>
       </section>

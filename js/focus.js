@@ -15,7 +15,7 @@ const T = L.timer && L.timer.segs ? L.timer : (L.timer = (o => {
 const TINTS = { quiet: ['#f1f2f6', '#8ea8ea', '#7cc3b4', '#d8c59d', '#b49be0', '#8891a5', '#d99aab', '#a3c78f'], colour: ['#6f9bff', '#4fd1a5', '#f0c869', '#bd84f5', '#f0819a', '#62c8f2', '#b5d95c', '#c9c9d6'] };
 const ftypes = () => SET().ftypes || [];
 const tint = i => (TINTS[SET().ftint] || TINTS.quiet)[i % 8];
-function typeOf(id) { const l = ftypes(), i = l.findIndex(t => t.id === id); return i < 0 ? { id: '', n: 'No type', c: '#5d5d66' } : { ...l[i], c: tint(i) }; }
+function typeOf(id) { const l = ftypes(), i = l.findIndex(t => t.id === id); return i < 0 ? { id: '', n: dn('No type'), c: '#5d5d66' } : { ...l[i], n: dn(l[i].n), c: tint(i) }; }
 // the type used last time for the same words
 const typeFor = label => { const q = (label || '').trim().toLowerCase(); if (!q) return ''; const x = all('sess').filter(s => s.cat && (s.label || '').toLowerCase() === q).sort((a, b) => b.start - a.start)[0]; return x ? x.cat : ''; };
 
@@ -73,12 +73,12 @@ function tmStop() {
   const r = tmFinish(Date.now(), !isDown());
   if (!r) { toast('Less than a minute, so nothing was saved'); return; }
   if (r.min > 240) { openDrawer('sess', r.id); toast('That was a long one. Check the end time.'); }
-  else toast(`${dur(r.min)} of ${typeOf(r.cat).n} saved · ${hm(r.start)}–${hm(r.end)}`, () => { remove(r.id); render(false); });
+  else toast(`${dur(r.min)} of ${mk(typeOf(r.cat).n)} saved · ${hm(r.start)}–${hm(r.end)}`, () => { remove(r.id); render(false); });
 }
 function tmBreak() { if (!T.brk && active()) tmFinish(Date.now(), !isDown()); Object.assign(T, { brk: true, run: true, seg: Date.now(), segs: [] }); saveL(); }
 function tmComplete(at) {
   const brk = T.brk, r = tmFinish(at, true);
-  toast(brk ? 'Break over. Ready when you are.' : `${dur(r ? r.min : T.m)} of ${typeOf(T.cat).n} saved`);
+  toast(brk ? 'Break over. Ready when you are.' : `${dur(r ? r.min : T.m)} of ${mk(typeOf(T.cat).n)} saved`);
   if (SET().sound) chime();
   if (!brk && SET().autoBreak && Date.now() - at < 60000) tmBreak();
   softRender();
@@ -122,7 +122,7 @@ function setType(id) {
   if (T.brk) { tmReset(); T.cat = id; tmStart(); return; }
   if (T.run && elapsed() >= 60000) {
     const r = tmFinish(Date.now(), true); T.label = ''; T.taskId = ''; T.cat = id; tmStart();
-    if (r) toast(`${dur(r.min)} of ${typeOf(r.cat).n} saved. Now: ${typeOf(id).n}`);
+    if (r) toast(`${dur(r.min)} of ${mk(typeOf(r.cat).n)} saved. Now: ${mk(typeOf(id).n)}`);
   } else { T.cat = id; saveL(); }
 }
 ACT['tm-type'] = el => { setType(el.dataset.v); };
@@ -251,7 +251,7 @@ ACT['f-copy'] = () => {
   const ws = weekStart(fDay()), out = [];
   for (let i = 0; i < 7; i++) { const k = addDays(ws, i), l = sessOn(k); if (!l.length) continue; out.push(`${fmtDate(k, { year: true })} (${dur(minOn(k))})`); l.forEach(x => out.push(`  ${hm(x.start)}–${hm(endOf(x))}  ${typeOf(x.cat).n}${x.label ? ': ' + x.label : ''}  ${dur(x.min)}`)); }
   if (!out.length) { toast('Nothing logged in this week'); return false; }
-  navigator.clipboard.writeText(out.join('\n')).then(() => toast('Week copied as text'), () => toast('Could not reach the clipboard'));
+  navigator.clipboard.writeText(unmk(out.join('\n'))).then(() => toast('Week copied as text'), () => toast('Could not reach the clipboard'));
   return false;
 };
 function byType(list) { const m = {}; list.forEach(x => { m[x.cat || ''] = (m[x.cat || ''] || 0) + x.min; }); return Object.entries(m).map(([id, v]) => ({ t: typeOf(id), v })).sort((a, b) => b.v - a.v); }
@@ -262,7 +262,7 @@ ACT['tm-tap'] = el => {
   const id = el.dataset.v;
   if (!T.brk && active() && T.cat === id) { tmToggle(); return; }
   if (T.brk) tmReset();
-  else if (active() && elapsed() >= 60000) { const r = tmFinish(Date.now(), true); T.label = ''; T.taskId = ''; if (r) toast(`${dur(r.min)} of ${typeOf(r.cat).n} saved. Now: ${typeOf(id).n}`); }
+  else if (active() && elapsed() >= 60000) { const r = tmFinish(Date.now(), true); T.label = ''; T.taskId = ''; if (r) toast(`${dur(r.min)} of ${mk(typeOf(r.cat).n)} saved. Now: ${mk(typeOf(id).n)}`); }
   else if (active()) { T.cat = id; if (!T.run) tmStart(); saveL(); return; }
   T.cat = id; tmStart(); BG.warp(.12, 900);
 };
@@ -270,12 +270,12 @@ ACT['tm-open'] = () => { if (active() && !T.brk) { T.mode = 'up'; saveL(); retur
 
 /* "9-10:30 study integrals", "45m coding", "14:00 to 15 reading paper" -> a block */
 function parseLog(str, k) {
-  let s = ' ' + str + ' ', a = null, b = null, m = s.match(/\s(\d{1,2})(?:[:.](\d{2}))?\s*(?:-|–|—|to)\s*(\d{1,2})(?:[:.](\d{2}))?(?=\s)/i);
+  let s = ' ' + str + ' ', a = null, b = null, m = s.match(/\s(\d{1,2})(?:[:.](\d{2}))?\s*(?:-|–|—|to|do)\s*(\d{1,2})(?:[:.](\d{2}))?(?=\s)/i);
   if (m) { a = +m[1] * 60 + +(m[2] || 0); b = +m[3] * 60 + +(m[4] || 0); if (+m[1] > 23 || +m[3] > 24 || +(m[2] || 0) > 59 || +(m[4] || 0) > 59) return null; s = s.replace(m[0], ' '); }
-  else if ((m = s.match(/\s(?:(\d{1,2})\s*h(?:ours?|r)?)?\s*(?:(\d{1,3})\s*m(?:in(?:utes?)?)?)?(?=\s)/i)) && (m[1] || m[2])) { const n = +(m[1] || 0) * 60 + +(m[2] || 0); b = k === today() ? nowMin() : 1080; a = Math.max(0, b - n); s = s.replace(m[0], ' '); }
+  else if ((m = s.match(/\s(?:(\d{1,2})\s*(?:godz\.?|h(?:ours?|r)?))?\s*(?:(\d{1,3})\s*m(?:in(?:utes?)?)?)?(?=\s)/i)) && (m[1] || m[2])) { const n = +(m[1] || 0) * 60 + +(m[2] || 0); b = k === today() ? nowMin() : 1080; a = Math.max(0, b - n); s = s.replace(m[0], ' '); }
   else return null;
   let cat = ''; const w = s.trim().split(/\s+/).filter(Boolean);
-  if (w[0] && w[0].length > 2) { const t = ftypes().find(x => x.n.toLowerCase() === w[0].toLowerCase()) || ftypes().find(x => x.n.toLowerCase().startsWith(w[0].toLowerCase())); if (t) { cat = t.id; w.shift(); } }
+  if (w[0] && w[0].length > 2) { const t = ftypes().find(x => x.n.toLowerCase() === w[0].toLowerCase()) || ftypes().find(x => x.n.toLowerCase().startsWith(w[0].toLowerCase()) || dn(x.n).toLowerCase().startsWith(w[0].toLowerCase())); if (t) { cat = t.id; w.shift(); } }
   const label = w.join(' ');
   return { a, b, cat: cat || typeFor(label) || T.cat || (ftypes()[0] || {}).id || '', label };
 }
@@ -284,7 +284,7 @@ FORM['log-add'] = f => {
   const i = f.querySelector('input'), k = f.dataset.k || fDay(), p = parseLog(i.value, k); if (!i.value.trim()) return false;
   if (!p) { toast('Start with a time, like 9-10:30 or 45m'); return false; }
   const r = addManual(k, p.a, p.b, p.label, p.cat); if (!r) return false;
-  i.value = ''; f.nextElementSibling.innerHTML = ''; toast(`${dur(p.b > p.a ? r.min : p.b + 1440 - p.a)} of ${typeOf(p.cat).n} added`);
+  i.value = ''; f.nextElementSibling.innerHTML = ''; toast(`${dur(p.b > p.a ? r.min : p.b + 1440 - p.a)} of ${mk(typeOf(p.cat).n)} added`);
 };
 
 /* ---------- the 24 hour ring: thin = plan, thick = what you did ---------- */

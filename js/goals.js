@@ -42,7 +42,7 @@ FORM['habit-add'] = f => {
 };
 INPUT['habit-name'] = el => later('hn' + el.dataset.id, () => { const v = el.value.trim(); if (v) upd(el.dataset.id, { n: v }); });
 CHANGE['habit-target'] = el => { upd(el.dataset.id, { target: +el.value }); };
-ACT['habit-del'] = el => { const r = remove(el.dataset.id); closeDrawer(); if (r) toast(`Habit “${r.n}” deleted`, () => { restore(r); render(false); }); return false; };
+ACT['habit-del'] = el => { const r = remove(el.dataset.id); closeDrawer(); if (r) toast(`Habit “${mk(r.n)}” deleted`, () => { restore(r); render(false); }); return false; };
 DRAWERS.habit = id => {
   const h = R(id); if (!h) return null;
   const total = Object.keys(h.days || {}).length;
@@ -78,7 +78,7 @@ ACT['ms-del'] = el => { const g = R(el.dataset.id); if (!g) return false; upd(g.
 ACT['goal-done'] = el => {
   const g = R(el.dataset.id); if (!g) return false;
   upd(g.id, { done: !g.done, doneAt: g.done ? 0 : Date.now() });
-  if (!g.done) { closeDrawer(); toast(`Goal achieved: ${g.n}`); return false; }
+  if (!g.done) { closeDrawer(); toast(`Goal achieved: ${mk(g.n)}`); return false; }
 };
 ACT['goal-del'] = el => { const r = remove(el.dataset.id); closeDrawer(); if (r) toast('Goal deleted', () => { restore(r); render(false); }); return false; };
 ACT['goals-achieved'] = () => { L.gAch = !L.gAch; saveL(); };
@@ -133,11 +133,11 @@ VIEWS.goals = {
     let heat = '';
     if (sel) {
       const ws = addDays(weekStart(k), -77);
-      const cols = [...Array(12)].map((_, w) => `<div class="hcol">${[...Array(7)].map((_, d) => { const day = addDays(ws, w * 7 + d); return `<i class="${day > k ? 'fut' : sel.days && sel.days[day] ? 'on' : ''}" data-tip="${fmtDate(day)}${sel.days && sel.days[day] ? ' Â· done' : ''}"></i>`; }).join('')}</div>`).join('');
+      const cols = [...Array(12)].map((_, w) => `<div class="hcol">${[...Array(7)].map((_, d) => { const day = addDays(ws, w * 7 + d); return `<i class="${day > k ? 'fut' : sel.days && sel.days[day] ? 'on' : ''}" data-tip="${fmtDate(day)}${sel.days && sel.days[day] ? ' · done' : ''}"></i>`; }).join('')}</div>`).join('');
       const total = Object.keys(sel.days || {}).length;
       let best = 0; { let run = 0; const ks = Object.keys(sel.days || {}).sort(); let prev = null; ks.forEach(d => { run = prev && addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; }); }
       heat = `<div class="hdetail"><div class="hd-h"><b>${esc(sel.n)}</b><span>last 12 weeks</span></div>
-        <div class="heat"><div class="hrowlab">${['M', '', 'W', '', 'F', '', 'S'].map(x => `<span>${x}</span>`).join('')}</div>${cols}</div>
+        <div class="heat"><div class="hrowlab">${WL.map((x, i) => i % 2 ? '' : x).map(x => `<span>${x}</span>`).join('')}</div>${cols}</div>
         <div class="hstats"><div><b>${habitRate(sel)}%</b><span>of target, 30 days</span></div><div><b>${streakTxt(sel)}</b><span>current streak</span></div><div><b>${best}</b><span>best run (days)</span></div><div><b>${total}</b><span>times in total</span></div></div></div>`;
     }
     return `<div class="goals-page">

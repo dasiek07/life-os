@@ -22,7 +22,7 @@ function demoSeed() {
   const now = Date.now(), t0 = today(), N = 275, first = addDays(t0, -N);
   const at = (k, h, m = 0) => { const d = parseKey(k); d.setHours(h, m, 0, 0); return d.getTime(); };
   let n = 0;
-  const rec = (type, f, created = now, id = 'demo-' + type + (++n)) => (S.recs[id] = { ...f, id, type, created, u: created });
+  const rec = (type, f, created = now, id = 'demo-' + type + (++n)) => (S.recs[id] = plRec({ ...f, id, type, created, u: created }));
 
   rec('set', { ...(S.recs.settings || {}), name: 'Alex', waterGoal: 2000, sleepGoal: 8, stepsGoal: 8000, currency: 'PLN', opening: 1850 }, at(first, 9), 'settings');
 
@@ -92,7 +92,7 @@ function demoSeed() {
     }
     if (last) { delete d.moodAt; d.line = nh >= 18 ? 'Looked back at nine months of this. It adds up.' : ''; }
     days[k] = d;
-    S.recs['day:' + k] = { ...d, id: 'day:' + k, type: 'day', u: at(k, 22) };
+    S.recs['day:' + k] = plRec({ ...d, id: 'day:' + k, type: 'day', u: at(k, 22) });
 
     /* ---- focus sessions ---- */
     const works = [['Robot arm firmware', 3 + prog * 3], ['Calculus problems', 3], ['C++ game', 2 + prog], ['Physics report', 1.6], ['Control theory notes', 1.4], ['Reading papers', 1], ['Portfolio website', prog > .5 ? 2 : .3], ['SolidWorks assembly', 1.8]];
@@ -185,5 +185,5 @@ function demoSeed() {
   goal('Pass the B2 English exam', 'Skills', 250, null, '', [['Vocabulary', 170], ['Mock exam', 112], ['Exam', 98]], 98);
   goal('Ten pull-ups', 'Health', 220, null, '', [['Five', 160], ['Ten', 33]], 33);
   L.seeded = true;
-  if (typeof T !== 'undefined') { T.label = 'Finish inverse kinematics for the arm'; T.cat = 'build'; }
+  if (typeof T !== 'undefined') { T.label = dn('Finish inverse kinematics for the arm'); T.cat = 'build'; }
 }

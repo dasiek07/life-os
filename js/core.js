@@ -9,11 +9,15 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const pad = n => String(n).padStart(2, '0');
-const MON = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-const MON3 = MON.map(m => m.slice(0, 3));
-const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-const DAY3 = DAYS.map(d => d.slice(0, 3));
-const DS = ['S','M','T','W','T','F','S'];
+const MON = PL ? ['Styczeń','Luty','Marzec','Kwiecień','Maj','Czerwiec','Lipiec','Sierpień','Wrzesień','Październik','Listopad','Grudzień'] : ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MONG = PL ? ['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'] : MON;
+const MON3 = PL ? ['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'] : MON.map(m => m.slice(0, 3));
+const DAYS = PL ? ['Niedziela','Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota'] : ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const DAY3 = PL ? ['niedz.','pon.','wt.','śr.','czw.','pt.','sob.'] : DAYS.map(d => d.slice(0, 3));
+const DS = PL ? ['N','P','W','Ś','C','P','S'] : ['S','M','T','W','T','F','S'];
+// "Saturday, December 26" / "Sobota, 26 grudnia"
+const longDate = (d, year) => mk(PL ? `${DAYS[d.getDay()]}, ${d.getDate()} ${MONG[d.getMonth()]}${year ? ' ' + d.getFullYear() : ''}` : `${DAYS[d.getDay()]}, ${MON[d.getMonth()]} ${d.getDate()}${year ? ', ' + d.getFullYear() : ''}`);
+const dayMon = (d, m) => mk(PL ? `${d} ${MON3[m]}` : `${MON3[m]} ${d}`);
 const dkey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => dkey(new Date());
 const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12); };
@@ -22,24 +26,26 @@ const diffDays = (k, from = today()) => Math.round((parseKey(k) - parseKey(from)
 const keyOf = ms => dkey(new Date(ms));
 const weekStart = k => addDays(k, -((parseKey(k).getDay() + 6) % 7)); // Monday
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const WL = PL ? ['P', 'W', 'Ś', 'C', 'P', 'S', 'N'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const esc = s => mk(String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toMin = s => { if (!s) return null; const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 const fromMin = m => pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60);
 const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
 const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-const dur = m => { m = Math.max(0, Math.round(m || 0)); const h = Math.floor(m / 60); return h ? (m % 60 ? `${h}h ${pad(m % 60)}m` : `${h}h`) : `${m}m`; };
-const num = v => Math.round(v || 0).toLocaleString('en-US');
-const dec = (v, d = 2) => (Math.round((+v || 0) * 10 ** d) / 10 ** d).toLocaleString('en-US', { maximumFractionDigits: d });
-const plural = (n, w, p) => `${n} ${n === 1 ? w : (p || w + 's')}`;
+const dur = m => { m = Math.max(0, Math.round(m || 0)); const h = Math.floor(m / 60); return mk(PL ? (h ? (m % 60 ? `${h} h ${pad(m % 60)} min` : `${h} h`) : `${m} min`) : h ? (m % 60 ? `${h}h ${pad(m % 60)}m` : `${h}h`) : `${m}m`); };
+const num = v => mk(Math.round(v || 0).toLocaleString(PL ? 'pl-PL' : 'en-US'));
+const dec = (v, d = 2) => mk((Math.round((+v || 0) * 10 ** d) / 10 ** d).toLocaleString(PL ? 'pl-PL' : 'en-US', { maximumFractionDigits: d }));
+const plural = (n, w, p) => { if (PL && TR.plur[w]) { const a = Math.abs(n), f = TR.plur[w]; return mk(`${n} ${a === 1 ? f[0] : a % 10 >= 2 && a % 10 <= 4 && (a % 100 < 12 || a % 100 > 14) ? f[1] : f[2]}`); } if (TR.log) TR.miss.set('plural ' + w, w); return `${n} ${n === 1 ? w : (p || w + 's')}`; };
 const fmtDate = (k, o = {}) => {
   const d = parseKey(k), y = o.year || d.getFullYear() !== new Date().getFullYear();
-  return `${o.day === false ? '' : DAY3[d.getDay()] + ', '}${MON3[d.getMonth()]} ${d.getDate()}${y ? ' ' + d.getFullYear() : ''}`;
+  const w = o.day === false ? '' : DAY3[d.getDay()] + (PL ? ' ' : ', ');
+  return mk(w + (PL ? `${d.getDate()} ${MON3[d.getMonth()]}` : `${MON3[d.getMonth()]} ${d.getDate()}`) + (y ? ' ' + d.getFullYear() : ''));
 };
 const relDay = k => {
   const x = diffDays(k);
-  if (x === 0) return 'Today'; if (x === 1) return 'Tomorrow'; if (x === -1) return 'Yesterday';
-  if (x > 1 && x < 7) return DAYS[parseKey(k).getDay()];
+  if (x === 0) return mk(PL ? 'Dziś' : 'Today'); if (x === 1) return mk(PL ? 'Jutro' : 'Tomorrow'); if (x === -1) return mk(PL ? 'Wczoraj' : 'Yesterday');
+  if (x > 1 && x < 7) return mk(DAYS[parseKey(k).getDay()]);
   return fmtDate(k, { day: false });
 };
 const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
@@ -248,7 +254,9 @@ function render() {
     if (panes[from]) { panes[from].e.classList.add('off'); panes[from].e.removeAttribute('id'); }
     v.classList.remove('off'); v.id = 'view'; shown = route;
     const kf = TRANS[SET().trans];
-    if (from && kf && SET().motion !== 'off') { const o = tabList().map(t => t[0]); v.animate((full ? kf : TRANS.fade)(o.indexOf(route) < o.indexOf(from) ? -1 : 1), { duration: 210, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+    if (from && kf && SET().motion !== 'off') { const o = tabList().map(t => t[0]); const k = (full ? kf : TRANS.fade)(o.indexOf(route) < o.indexOf(from) ? -1 : 1), cs = $$('.card', v);
+      // the cards arrive one after another, like chords
+      if (full && cs.length && cs.length < 9) cs.forEach((c, i) => c.animate(k, { duration: 440, delay: i * 28, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })); else v.animate(k, { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
   }
   // all writing first, then one single measuring pass: the browser lays the page out once
   paintHeader(true);
@@ -267,7 +275,7 @@ function fitPage() {
   const v = $('#stage');
   const h = innerHeight / Z, w = innerWidth / Z, c = de.classList;
   c.toggle('mid', h <= 1010 && w >= 1101); c.toggle('short', h <= 900 && w >= 1101); c.toggle('shortw', h <= 900 && w >= 1280);
-  const top = v.getBoundingClientRect().top + (innerWidth > 1100 ? 0 : window.scrollY), ph = Math.max(520, Math.floor((innerHeight - top) / Z - 22)) + 'px';
+  const top = v.getBoundingClientRect().top + (innerWidth > 1100 ? 0 : window.scrollY), ph = Math.max(520, Math.floor((innerHeight - top) / Z - (innerWidth > 1100 ? clamp(h * .036, 26, 46) : 22))) + 'px';
   if (ph !== pageHNow) { pageHNow = ph; de.style.setProperty('--pageH', ph); }
 }
 let rzT; window.addEventListener('resize', () => { fitPage(); slideTab(); clearTimeout(rzT); rzT = setTimeout(() => { if (VIEWS[route].mount && shown) VIEWS[route].mount(panes[route].e, false); }, 120); });
@@ -293,13 +301,13 @@ function go(id) {
 /* ---------- header ---------- */
 function paintHeader(noSlide) {
   const n = new Date(), h = n.getHours(), st = SET();
-  $('#date').textContent = `${DAYS[n.getDay()]}, ${MON[n.getMonth()]} ${n.getDate()}, ${n.getFullYear()}`;
+  $('#date').textContent = longDate(n, 1);
   $('#greet').textContent = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night';
-  const nm = $('#name'); if (document.activeElement !== nm) nm.textContent = st.name || 'Wanderer';
+  const nm = $('#name'); if (document.activeElement !== nm) nm.textContent = st.name || tr('Wanderer');
   patch($('#tabs'), visTabs().map(([id, l], i) => `<button class="${id === route ? 'on' : ''}" data-act="go" data-v="${id}" title="${l} (${i + 1})">${l}${id === 'focus' && L.timer && L.timer.run ? '<i class="rec"></i>' : ''}</button>`).join('')); if (!noSlide) slideTab();
   $('.gear').classList.toggle('on', route === 'settings'); $('#demoBtn').hidden = !DEMO && !st.demoBtn;
   const t = typeof summaryTiles === 'function' ? summaryTiles() : [];
-  patch($('#summary'), t.map(i => `<button class="sum ${i.hot ? 'hot' : ''}" data-act="go" data-v="${i.go}"><span>${esc(i.l)}</span><b>${esc(i.b)}</b></button>`).join(''));
+  patch($('#summary'), t.map(i => `<button class="sum ${i.hot ? 'hot' : ''}" data-act="go" data-v="${i.go}"><span>${esc(tr(i.l))}</span><b>${esc(tr(i.b))}</b></button>`).join(''));
 }
 
 /* ---------- events ---------- */
@@ -397,7 +405,7 @@ let toastT, toastUndo = null;
 function toast(msg, undo) {
   const t = $('#toast');
   toastUndo = undo || null;
-  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button data-act="toast-undo">Undo</button>' : ''}`;
+  t.innerHTML = `<span>${esc(tr(msg))}</span>${undo ? '<button data-act="toast-undo">Undo</button>' : ''}`;
   t.classList.add('on'); clearTimeout(toastT);
   toastT = setTimeout(() => { t.classList.remove('on'); toastUndo = null; }, undo ? 5000 : 2600);
 }

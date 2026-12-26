@@ -62,7 +62,7 @@ function ringBlocks(k) {
 }
 const REP = { once: 'Once', daily: 'Every day', weekdays: 'Weekdays', weekly: 'Every week' };
 function parsePlan(v) {
-  const m = v.match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(?:(?:-|–|—|to)\s*(\d{1,2})(?:[:.](\d{2}))?)?\s+(.+)$/i);
+  const m = v.match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(?:(?:-|–|—|to|do)\s*(\d{1,2})(?:[:.](\d{2}))?)?\s+(.+)$/i);
   if (!m) return 'Start with a time, e.g. 14:00–15:30 Gym';
   const h1 = +m[1], m1 = +(m[2] || 0);
   if (h1 > 23 || m1 > 59) return 'That start time does not exist';
@@ -70,6 +70,7 @@ function parsePlan(v) {
   if (m[3] != null) { const h2 = +m[3], m2 = +(m[4] || 0); if (h2 > 23 || m2 > 59) return 'That end time does not exist'; e = pad(h2) + ':' + pad(m2); }
   else e = fromMin(Math.min(h1 * 60 + m1 + 60, 1439));
   let n = m[5].trim(), rep = 'once';
+  if (PL) n = n.replace(/\s+(codziennie|co dzie[nń])$/i, ' daily').replace(/\s+(w dni robocze|co dzie[nń] roboczy)$/i, ' weekdays').replace(/\s+co tydzie[nń]$/i, ' weekly');
   n = n.replace(/\s+(daily|every\s*day|weekdays|every\s*weekday|weekly|every\s*week)$/i, (x, r) => {
     r = r.toLowerCase().replace(/\s+/g, '');
     rep = r === 'daily' || r === 'everyday' ? 'daily' : r.startsWith('weekday') || r === 'everyweekday' ? 'weekdays' : 'weekly';
@@ -225,7 +226,7 @@ function handStrip(k) {
   st.hstats.forEach(id => {
     if (id === 'habits') { const hs = habits(); if (!hs.length) return; const n = hs.filter(h => h.days && h.days[k]).length; out.push(`<div class="hs hs-hab"><small>Habits ${n} of ${hs.length}</small><div class="hh">${hs.slice(0, 7).map(h => `<button class="${h.days && h.days[k] ? 'on' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${k}" data-tip="${esc(h.n)}" aria-label="${esc(h.n)}">${esc(h.n[0] || '·')}</button>`).join('')}</div></div>`); return; }
     const f = HST[id]; if (!f) return; const x = f(k);
-    out.push(`<button class="hs" ${x.act || (x.go && isVis(x.go) ? `data-act="go" data-v="${x.go}"` : 'data-act="noop"')}><b>${esc(x.b)}</b><small>${esc(x.s)}</small>${x.p != null ? `<i style="width:${clamp(x.p, 0, 100).toFixed(1)}%"></i>` : ''}</button>`);
+    out.push(`<button class="hs" ${x.act || (x.go && isVis(x.go) ? `data-act="go" data-v="${x.go}"` : 'data-act="noop"')}><b>${esc(x.b)}</b><small>${esc(tr(x.s))}</small>${x.p != null ? `<i style="width:${clamp(x.p, 0, 100).toFixed(1)}%"></i>` : ''}</button>`);
   });
   return out.length ? `<div class="hst">${out.join('')}</div>` : '';
 }
@@ -262,7 +263,7 @@ function dlRow(d) {
   const c0 = keyOf(d.created || Date.now()), span = Math.max(1, diffDays(d.d, c0)), gone = clamp(diffDays(today(), c0) / span, 0, 1);
   return `<div class="row dl ${cls}" data-act="dl-open" data-id="${d.id}">
     <div class="cd"><b>${big}</b><small>${small}</small></div>
-    <span class="t">${esc(d.n)}<small>${DAYS[pd.getDay()]}, ${MON3[pd.getMonth()]} ${pd.getDate()}</small><i class="tbar"><i style="width:${gone * 100}%"></i></i></span>
+    <span class="t">${esc(d.n)}<small>${mk(DAYS[pd.getDay()])}, ${dayMon(pd.getDate(), pd.getMonth())}</small><i class="tbar"><i style="width:${gone * 100}%"></i></i></span>
     <button class="chk" data-act="dl-done" data-id="${d.id}" title="Mark as done" aria-label="Mark as done"></button>
   </div>`;
 }
@@ -289,7 +290,7 @@ ACT['dl-done'] = el => {
   const d = R(el.dataset.id); if (!d) return false;
   const before = { ...d };
   upd(d.id, { done: !d.done, doneAt: d.done ? 0 : Date.now() });
-  if (!d.done) toast(`“${d.n}” done`, () => { restore(before); render(false); });
+  if (!d.done) toast(`“${mk(d.n)}” done`, () => { restore(before); render(false); });
 };
 ACT['dl-del'] = el => { const r = remove(el.dataset.id); closeDrawer(); if (r) toast('Deadline deleted', () => { restore(r); render(false); }); return false; };
 INPUT['dl-name'] = el => later('dn' + el.dataset.id, () => { const v = el.value.trim(); if (v) upd(el.dataset.id, { n: v }); });

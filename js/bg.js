@@ -10,7 +10,7 @@ const BG = (() => {
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o)); return o; };
   const prog = (v, f, at) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); at.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u }; };
   const QUAD = 'attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}';
-  const MIST = prog(QUAD, `precision highp float;varying vec2 v;uniform float t,asp,aur;uniform vec3 c1,c2;uniform vec2 m;
+  const MIST = prog(QUAD, `precision highp float;varying vec2 v;uniform float t,asp,aur,lv;uniform vec3 c1,c2;uniform vec2 m;
     float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
     float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
     float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n(p);p=p*2.03+17.1;a*=.5;}return s;}
@@ -22,6 +22,7 @@ const BG = (() => {
         col=mix(c1,c2,smoothstep(.3,.7,q.x))*d*(.55+.75*q.y);
         col+=c1*.10*exp(-dot(p,p)*3.);}
       vec2 g=p-m;col+=c1*.11*exp(-dot(g,g)*9.);
+      vec2 la=(p-vec2(-asp*.42,-.62))*vec2(.8,1.15),lb=(p-vec2(asp*.5,.58))*vec2(.9,1.3);col+=vec3(.46,.29,.20)*(.10+.42*lv)*exp(-dot(la,la)*3.6)+vec3(.30,.20,.17)*(.05+.26*lv)*exp(-dot(lb,lb)*4.2);
       gl_FragColor=vec4(sqrt(col),1.);}`, ['a']);
   const SHOW = prog(QUAD, `precision highp float;varying vec2 v;uniform sampler2D x;uniform float g;uniform vec3 b;uniform vec2 r;
     void main(){vec3 s=texture2D(x,v).rgb;float d=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5;gl_FragColor=vec4(b+s*s*g+d/200.,1.);}`, ['a']);
@@ -32,7 +33,7 @@ const BG = (() => {
     `precision mediump float;varying float l;uniform float pt;void main(){float d=pt>.5?length(gl_PointCoord-.5)*2.:0.;gl_FragColor=vec4(vec3(.92,.95,1.)*l*(1.-d*d)*step(d,1.),1.);}`, ['a', 'e']);
   const LINE = prog('attribute vec3 a;varying float l;void main(){l=a.z;gl_Position=vec4(a.xy,0.,1.);gl_PointSize=2.4;}', 'precision mediump float;varying float l;void main(){gl_FragColor=vec4(vec3(.85,.9,1.)*l,1.);}', ['a']);
   // start animation: a ring of light that ignites from the point of "now", and dust that falls into orbit around it
-  const HALO = prog(QUAD, `precision highp float;varying vec2 v;uniform float asp,R,t,core,ring,sweep,sh,sa,a0;uniform vec2 c;
+  const HALO = prog(QUAD, `precision highp float;varying vec2 v;uniform float asp,R,t,core,ring,sweep,sh,sa,a0,gr,arm;uniform vec2 c;
     void main(){vec2 p=vec2((v.x-.5)*asp,v.y-.5)-c;float r=length(p),an=atan(p.x,p.y),u=fract(an/6.2831853-a0+2.);
       float on=smoothstep(sweep,sweep-.05,u),d=r-R,ad=abs(d)/R;
       float n=(sin(an*5.+t*.9)+sin(an*9.-t*1.5)+sin(an*17.+t*2.1))/3.;
@@ -43,6 +44,11 @@ const BG = (() => {
       col+=vec3(.9,.95,1.)*(.0011/(hd*hd+.0009)+exp(-hd*13.)*.45)*ring*(1.-smoothstep(1.,1.12,sweep));
       col+=(vec3(1.)*exp(-r*r*5200.)*1.3+vec3(.70,.80,1.)*exp(-r*30.)*.75+vec3(.4,.5,.9)*exp(-r*8.)*.22)*core;
       col+=vec3(.75,.85,1.)*exp(-abs(p.y)*240.)*exp(-abs(p.x)*5.5)*core*.6;
+      if(gr>.001&&r<R*.985){float k=r/R,gv=.5+.5*sin(k*235.),wx=smoothstep(.985,.955,k)*smoothstep(1.03-.52*gr,1.05-.52*gr,k),bd=1.-.75*(smoothstep(.012,.0,abs(k-.835))+smoothstep(.012,.0,abs(k-.69)));
+        float sp=an-t*.55,shn=pow(abs(cos(sp)),26.)+.6*pow(abs(cos(sp+1.15)),60.)+.35*pow(abs(cos(an+.7)),14.);
+        col+=(vec3(.95,.80,.69)*shn*.40+vec3(.10,.10,.13))*(.30+.70*gv)*wx*bd*ring;col+=vec3(.72,.57,.49)*exp(-abs(k-.5)*190.)*.5*gr*ring;}
+      if(arm>.001){float th=mix(1.75,.62,arm);vec2 pv=R*vec2(1.34,1.02),ne=R*.90*vec2(sin(th),cos(th)),el=mix(ne,pv,.13)+R*vec2(.035,-.02)*0.,pa=p-ne,ba=pv-ne;float hh=clamp(dot(pa,ba)/dot(ba,ba),0.,1.),dl=length(pa-ba*hh)/R;
+        float al=smoothstep(0.,.35,arm)*ring;col+=(vec3(.95,.93,.92)*exp(-dl*170.)*.62+vec3(.72,.57,.49)*exp(-dl*26.)*.10)*al;col+=vec3(1.,.9,.82)*exp(-length(pa)/R*44.)*.9*al;float pr=abs(length(p-pv)/R-.085);col+=vec3(.9)*exp(-pr*110.)*.45*al;}
       float q=abs(r-sh);col+=vec3(.62,.72,1.)*(exp(-q*70.)*.5+exp(-q*12.)*.12)*sa;
       col+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
       gl_FragColor=vec4(max(col,0.),1.);}`, ['a']);
@@ -61,16 +67,16 @@ const BG = (() => {
   const SPEED = { drift: .010, aurora: .006, warp: .06, web: 0 };
   let W = 0, H = 0, mw = 0, mh = 0, mode = 'drift', theme = 'black', gain = 1, live = true, raf = 0, last = 0, T0 = 0, tr = 0, ro = 0, odd = 0;
   let px = 0, py = 0, tx = 0, ty = 0, wEnd = 0, wDur = 1, wAmp = 0, shoot = null, nextShoot = performance.now() + 5000, avg = 16, net = [], cnt = 1, spd = 1, shOn = true, I = null;
-  const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, eo = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3), mix = (a, b, x) => a + (b - a) * x;
-  function intro(o) { if (!W) size(); I = { t0: performance.now(), R: o.R, a0: o.a0, land: 0 }; T0 = Math.max(T0, 1); run(); return true; }
+  const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, eo = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3), mix = (a, b, x) => a + (b - a) * x, eio = x => { x = Math.min(1, Math.max(0, x)); return x < .5 ? 4 * x * x * x : 1 - Math.pow(2 - 2 * x, 3) / 2; };
+  function intro(o) { if (!W) size(); I = { t0: performance.now(), R: o.R, a0: o.a0, land: 0, rec: !!o.rec }; T0 = Math.max(T0, 1); run(); return true; }
   // the ring flies to where the ring of the page is (px), and turns into it
   function land(x, y, r, ms) { if (!I || I.land) return; const n = performance.now(); I.land = n; I.ms = ms; I.to = [(x - W / 2) / H, (H / 2 - y) / H, r / H]; I.at = (n - I.t0) / 1000; }
   function drawIntro(now, asp, t) {
     const s = I.land ? I.at : (now - I.t0) / 1000, h = (now - I.t0) / 1000, e = I.land ? Math.min(1, (now - I.land) / I.ms) : 0, m = e < .5 ? 8 * e * e * e * e : 1 - Math.pow(2 - 2 * e, 4) / 2;
     const c = I.land ? [I.to[0] * m, I.to[1] * m] : [0, 0], R = I.land ? mix(I.R, I.to[2], m) : I.R * mix(.86, 1, eo((h - .7) / 1.6)), out = 1 - ss(.55, 1, e);
-    const lit = eo(s / .55), core = lit * (1 + .12 * Math.sin(h * 7)) * mix(1, .16, ss(.62, 1.5, h)) * (1 - ss(0, .5, e)), shk = eo((h - .62) / 1.3);
+    const lit = eo(s / .55), core = lit * (1 + .12 * Math.sin(h * 7)) * mix(1, .16, ss(.62, 1.5, h)) * (1 - ss(0, .5, e)), two = I.rec && h > 3.15, sh0 = two ? 3.15 : .62, shk = eo((h - sh0) / (two ? 1.7 : 1.3));
     gl.useProgram(HALO.p); attr(quad, [2]); const u = HALO.u;
-    gl.uniform1f(u.asp, asp); gl.uniform1f(u.R, R); gl.uniform1f(u.t, h); gl.uniform1f(u.core, core); gl.uniform1f(u.ring, ss(.66, .95, Math.max(s, I.land ? 1 : 0)) * out); gl.uniform1f(u.sweep, I.land ? 1.2 : 1.16 * ss(.7, 2.15, h)); gl.uniform1f(u.sh, shk * 1.15); gl.uniform1f(u.sa, h > .62 ? (1 - shk) * 1.1 * out : 0); gl.uniform1f(u.a0, I.a0); gl.uniform2f(u.c, c[0], c[1]);
+    gl.uniform1f(u.asp, asp); gl.uniform1f(u.R, R); gl.uniform1f(u.t, h); gl.uniform1f(u.core, core); gl.uniform1f(u.ring, ss(.66, .95, Math.max(s, I.land ? 1 : 0)) * out); gl.uniform1f(u.sweep, I.land ? 1.2 : 1.16 * ss(.7, 2.15, h)); gl.uniform1f(u.sh, shk * 1.15); gl.uniform1f(u.sa, h > sh0 ? (1 - shk) * 1.1 * out : 0); const e2 = 1 - ss(0, .45, e); gl.uniform1f(u.gr, I.rec ? ss(1.45, 2.7, h) * e2 : 0); gl.uniform1f(u.arm, I.rec ? eio((h - 2) / 1.15) * e2 : 0); gl.uniform1f(u.a0, I.a0); gl.uniform2f(u.c, c[0], c[1]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.useProgram(DUST.p); attr(dust, [4]); const d = DUST.u;
     gl.uniform1f(d.q, Math.min(1, Math.max(0, (s - .5) / 1.9))); gl.uniform1f(d.R, R); gl.uniform1f(d.t, h); gl.uniform1f(d.asp, asp); gl.uniform1f(d.g, .8 * out); gl.uniform1f(d.px, H / 1080); gl.uniform2f(d.c, c[0], c[1]);
@@ -87,7 +93,7 @@ const BG = (() => {
     const hush = I ? (I.land ? ss(0, 1, (now - I.land) / I.ms) : 0) : 1, dim = I ? Math.max(hush, .85 * ss(.45, 1.3, (now - I.t0) / 1000)) : 1;
     odd ^= 1; if (!plain && hush > 0 && (odd || !live)) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, mw, mh); gl.useProgram(MIST.p); attr(quad, [2]); const u = MIST.u;
-      gl.uniform1f(u.t, (T0 * spd / 1000 + 40) * 1.6); gl.uniform1f(u.asp, asp); gl.uniform1f(u.aur, mode === 'aurora' ? 1 : 0); gl.uniform3fv(u.c1, k[0]); gl.uniform3fv(u.c2, k[1]); gl.uniform2f(u.m, px * asp / 2, py / 2);
+      gl.uniform1f(u.t, (T0 * spd / 1000 + 40) * 1.6); gl.uniform1f(u.asp, asp); gl.uniform1f(u.aur, mode === 'aurora' ? 1 : 0); gl.uniform1f(u.lv, AU.level()); gl.uniform3fv(u.c1, k[0]); gl.uniform3fv(u.c2, k[1]); gl.uniform2f(u.m, px * asp / 2, py / 2);
       gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     gl.viewport(0, 0, W, H); gl.useProgram(SHOW.p); attr(quad, [2]);
@@ -113,7 +119,9 @@ const BG = (() => {
   }
   // the ring's satellites and pulse move together with the background, not on every
   // screen refresh: otherwise the whole page is put together again 144 times a second
+  const eqb = document.querySelectorAll('#musBtn i');
   function orbits(now) {
+    if (AU.on) AU.bands().forEach((v, i) => { eqb[i].style.transform = `scaleY(${(.22 + .78 * Math.min(1, v * 1.15)).toFixed(2)})`; });
     for (const e of document.getElementsByClassName('osat')) e.style.transform = `rotate(${(now / 1000 * +e.dataset.v % 360).toFixed(2)}deg)`;
     const q = now % 2600 / 2600; for (const e of document.getElementsByClassName('ohalo')) { e.style.transform = `scale(${(.5 + 1.6 * q * (2 - q)).toFixed(3)})`; e.style.opacity = (.8 * (1 - q)).toFixed(3); }
   }

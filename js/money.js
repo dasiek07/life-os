@@ -99,14 +99,14 @@ CHANGE['cat-f'] = el => {
 };
 ACT['cat-del'] = el => {
   const c = R(el.dataset.id); if (!c) return false;
-  if (txs().some(t => t.cat === c.n) && !confirm(`Delete “${c.n}”? Its past expenses keep their category name.`)) return false;
+  if (txs().some(t => t.cat === c.n) && !confirm(`Delete “${mk(c.n)}”? Its past expenses keep their category name.`)) return false;
   remove(c.id); closeDrawer(); return false;
 };
 DRAWERS.cat = id => {
   const c = R(id); if (!c) return null;
   const m = monthKey(today()), spent = spentIn(m, c.n);
   const hist = [...Array(6)].map((_, i) => shiftMonth(m, i - 5)), vals = hist.map(x => spentIn(x, c.n));
-  return drHead('Budget category', `${dec(spent)} ${esc(cur())} spent in ${MON[new Date().getMonth()]}`) + `
+  return drHead('Budget category', `${dec(spent)} ${esc(cur())} spent in ${mk(MON[new Date().getMonth()])}`) + `
   <div class="frow"><label class="fl">Name<input data-ch="cat-f" data-f="n" data-id="${c.id}" value="${esc(c.n)}" autocomplete="off"></label>
   <label class="fl sm">Monthly limit<input type="text" inputmode="decimal" data-ch="cat-f" data-f="limit" data-id="${c.id}" value="${c.limit || 0}"></label></div>
   <div class="sub-h">Last 6 months</div>${bars(vals, { h: 90, goal: c.limit || 0, over: true, tips: hist.map((x, i) => `${monthName(x)}: ${dec(vals[i])} ${cur()}`), labels: hist.map(x => MON3[+x.slice(5) - 1]) })}
@@ -136,9 +136,9 @@ VIEWS.money = {
       <section class="card m-sum">
         <div class="mnav"><button class="ic" data-act="m-month" data-v="-1" aria-label="Previous month">‹</button><h2>${monthName(m)}</h2><button class="ic" data-act="m-month" data-v="1" ${isNow ? 'disabled' : ''} aria-label="Next month">›</button>${isNow ? '' : '<button class="link" data-act="m-month" data-v="0">This month</button>'}</div>
         <div class="kpis">
-          <div class="kpi bal">${L.balEdit ? `<form data-form="bal-set" class="balf"><span>Current balance</span><input id="balIn" type="text" inputmode="decimal" value="${dec(bal)}" autofocus><button class="btn primary">Save</button></form>` : `<button data-act="bal-edit" class="kb"><span>Balance · tap to correct</span><b>${fmtM(bal)} <small>${esc(c)}</small></b></button>`}</div>
+          <div class="kpi bal">${L.balEdit ? `<form data-form="bal-set" class="balf"><span>Current balance</span><input id="balIn" type="text" inputmode="decimal" value="${Math.round(bal * 100) / 100}" autofocus><button class="btn primary">Save</button></form>` : `<button data-act="bal-edit" class="kb"><span>Balance · tap to correct</span><b>${fmtM(bal)} <small>${esc(c)}</small></b></button>`}</div>
           <div class="kpi"><span>Income</span><b>+${dec(inc)}</b></div>
-          <div class="kpi"><span>Spent</span><b>${dec(out)}</b>${prevOut ? `<small>${dec(Math.abs(out - prevOut), 0)} ${out > prevOut ? 'more' : 'less'} than ${MON3[+pm.slice(5) - 1]}${isNow ? ' by now' : ''}</small>` : ''}</div>
+          <div class="kpi"><span>Spent</span><b>${dec(out)}</b>${prevOut ? `<small>${dec(Math.abs(out - prevOut), 0)} ${out > prevOut ? 'more' : 'less'} than ${mk(MON3[+pm.slice(5) - 1])}${isNow ? ' by now' : ''}</small>` : ''}</div>
           <div class="kpi"><span>Net</span><b class="${inc - out < 0 ? 'neg' : ''}">${fmtM(inc - out)}</b></div>
           <div class="kpi"><span>${isNow ? 'Budget left' : 'Budget result'}</span><b class="${lim - out < 0 ? 'neg' : ''}">${fmtM(lim - out)}</b><small>${isNow && out ? `on pace for ${dec(projected, 0)}` : `of ${dec(lim, 0)}`}</small></div>
         </div>
@@ -159,7 +159,7 @@ VIEWS.money = {
       </section>
       <section class="card m-chart">
         <div class="ch"><h2>Spending by day</h2><span class="meta">avg ${dec(avgDay, 0)} ${esc(c)} / day</span></div>
-        ${bars(daily, { h: 120, goal: lim ? lim / nd : 0, goalLabel: lim ? 'daily budget' : '', over: true, hi: isNow ? dayNow - 1 : -1, tips: daily.map((v, i) => `${MON3[mo - 1]} ${i + 1}: ${dec(v)} ${c}`), labels: daily.map((v, i) => (i + 1) % 5 === 0 || i === 0 ? String(i + 1) : '') })}
+        ${bars(daily, { h: 120, goal: lim ? lim / nd : 0, goalLabel: lim ? 'daily budget' : '', over: true, hi: isNow ? dayNow - 1 : -1, tips: daily.map((v, i) => `${dayMon(i + 1, mo - 1)}: ${dec(v)} ${c}`), labels: daily.map((v, i) => (i + 1) % 5 === 0 || i === 0 ? String(i + 1) : '') })}
       </section>
       <section class="card m-tx">
         <div class="ch"><h2>Transactions</h2><input class="search" id="txSearch" data-in="tx-search" value="${esc(L.txq || '')}" placeholder="Search…" autocomplete="off"></div>

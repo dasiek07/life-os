@@ -4,7 +4,7 @@
   "description": "Lets the Life OS website move, minimise, maximise and close its own window, nothing else",
   "windows": ["main"],
   "local": false,
-  "remote": { "urls": ["https://dasiek07.github.io/life-os/*"] },
+  "remote": { "urls": ["https://dasiek07.github.io"] },
   "permissions": [
     "core:window:allow-is-decorated",
     "core:window:allow-is-maximized",

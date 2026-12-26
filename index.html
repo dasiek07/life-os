@@ -32,6 +32,7 @@
     <nav class="bar">
       <div class="tabs" id="tabs"></div>
       <div class="bar-right">
+        <div class="musw"><button class="mus" id="musBtn" data-act="mus" role="switch" aria-checked="false" aria-label="Music and sound effects"><i></i><i></i><i></i><i></i></button><div class="mpop" id="musPop"></div></div>
         <button class="qk" id="qkBtn" data-act="qb-open" title="Quick bar: add, jump, search"><span>Quick bar</span><kbd>Ctrl K</kbd></button>
         <button class="dsw" id="demoBtn" data-act="demo-toggle" role="switch" aria-checked="false" title="Fill the app with months of sample data. Your own data stays untouched."><span>Demo</span><i></i></button>
         <button class="sync s-local" id="syncBtn" data-act="settings-open" data-sec="account"><i></i><span id="syncTxt">Local only</span></button>
@@ -52,6 +53,9 @@
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfe6ff" stop-opacity=".2"/><stop offset="1" stop-color="#dfe6ff" stop-opacity="0"/></linearGradient></defs></svg>
 
   <script src="config.js"></script>
+  <script src="js/lang.js"></script>
+  <script src="js/pl.js"></script>
+  <script src="js/pldemo.js"></script>
   <script src="js/core.js"></script>
   <script src="js/tasks.js"></script>
   <script src="js/focus.js"></script>
@@ -66,9 +70,11 @@
   <script src="js/extra.js"></script>
   <script src="js/timetable.js"></script>
   <script src="js/days.js"></script>
+  <script src="js/audio.js"></script>
   <script src="js/win.js"></script>
   <script src="js/bg.js"></script>
   <script src="js/demo.js"></script>
+  <script src="js/play.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

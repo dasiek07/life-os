@@ -3,7 +3,7 @@
    SETTINGS — tabs, look, home, focus, targets, account & sync, data, guide
    Every choice lives in the one 'settings' record, so it syncs like the rest.
    ========================================================================== */
-const SECS = [['tabs', 'Tabs'], ['look', 'Look'], ['today', 'Today'], ['focus', 'Focus'], ['log', 'Body & Journal'], ['account', 'Account & sync'], ['data', 'Your data'], ['guide', 'How to use']];
+const SECS = [['tabs', 'Tabs'], ['look', 'Look'], ['sound', 'Sound & language'], ['today', 'Today'], ['focus', 'Focus'], ['log', 'Body & Journal'], ['account', 'Account & sync'], ['data', 'Your data'], ['guide', 'How to use']];
 let setBack = 'today';
 ACT['settings-open'] = el => {
   if (el && el.dataset && el.dataset.sec) { L.setSec = el.dataset.sec; saveL(); }
@@ -18,7 +18,7 @@ let authBusy = false, authMsg = '';
 /* ---------- controls ---------- */
 const opt = (t, hint, ctl, cls = '') => `<div class="opt ${cls}"><div><b>${t}</b>${hint ? `<small>${hint}</small>` : ''}</div><div class="octl">${ctl}</div></div>`;
 const pick = (f, list) => `<div class="segs">${list.map(([v, l]) => `<button class="seg ${String(SET()[f]) === String(v) ? 'on' : ''}" data-act="pref" data-f="${f}" data-v="${v}">${l}</button>`).join('')}</div>`;
-const sw = (on, attrs, label) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" ${attrs}><i></i></button>`;
+const sw = (on, attrs, label) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(tr(label))}" ${attrs}><i></i></button>`;
 const tog = (f, label) => sw(SET()[f], `data-act="pref-t" data-f="${f}"`, label);
 const chips = (f, list) => `<div class="tags">${list.map(([v, l]) => `<button class="tg ${SET()[f].includes(v) ? 'on' : ''}" data-act="pref-l" data-f="${f}" data-v="${v}">${l}</button>`).join('')}</div>`;
 const numIn = (f, attrs) => `<input class="nin" type="number" ${attrs} data-ch="set-num" data-f="${f}" value="${SET()[f]}">`;
@@ -30,7 +30,7 @@ ACT['tab-move'] = el => { const l = tabList(), i = l.findIndex(t => t[0] === el.
 DROP.tabs = (id, to) => { if (id === to) return; const l = tabList(), a = l.findIndex(t => t[0] === id), b = l.findIndex(t => t[0] === to), [x] = l.splice(a, 1); l.splice(b, 0, x); setSet({ tabs: l }); };
 // everything that is about looks, as it is in the original
 const LOOK0 = () => { const f = {}; ['theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'bgs', 'stars', 'shoot', 'motion', 'intro', 'bfont', 'dens', 'tabst', 'head', 'trans', 'ringw'].forEach(k => { f[k] = DEF_SET[k]; }); return f; };
-const PRESETS = [['Original', {}], ['Deep space', { theme: 'midnight', acc: 'sky', bg: 'warp', stars: 145, tabst: 'glow' }], ['Northern lights', { acc: 'mint', bg: 'aurora', bgp: 160, cards: 'glass' }], ['Paper', { theme: 'graphite', acc: 'sand', font: 'serif', bfont: 'serif', cards: 'solid', bg: 'none', rad: 'soft', tabst: 'line' }], ['Terminal', { acc: 'mint', font: 'mono', bfont: 'mono', rad: 'sharp', cards: 'line', bg: 'web', tabst: 'line' }], ['Candle', { theme: 'warm', acc: 'gold', font: 'serif', bg: 'drift', bgs: 50, shoot: 0 }], ['Quiet', { theme: 'graphite', bg: 'still', cards: 'solid', dens: 'airy', trans: 'fade', head: 'slim', shoot: 0 }]];
+const PRESETS = [['Original', {}], ['Midnight jazz', { theme: 'midnight', acc: 'sand', font: 'serif', bgs: 50, bgp: 160, stars: 35, tabst: 'glow', trans: 'fade' }], ['Deep space', { theme: 'midnight', acc: 'sky', bg: 'warp', stars: 145, tabst: 'glow' }], ['Northern lights', { acc: 'mint', bg: 'aurora', bgp: 160, cards: 'glass' }], ['Paper', { theme: 'graphite', acc: 'sand', font: 'serif', bfont: 'serif', cards: 'solid', bg: 'none', rad: 'soft', tabst: 'line' }], ['Terminal', { acc: 'mint', font: 'mono', bfont: 'mono', rad: 'sharp', cards: 'line', bg: 'web', tabst: 'line' }], ['Candle', { theme: 'warm', acc: 'gold', font: 'serif', bg: 'drift', bgs: 50, shoot: 0 }], ['Quiet', { theme: 'graphite', bg: 'still', cards: 'solid', dens: 'airy', trans: 'fade', head: 'slim', shoot: 0 }]];
 ACT['look-reset'] = () => { setSet(LOOK0()); toast('Look is back to the original'); };
 ACT['look-set'] = el => { const was = { ...SET() }, p = PRESETS[+el.dataset.v]; setSet({ ...LOOK0(), ...p[1], size: was.size, motion: was.motion, intro: was.intro }); toast(p[0], () => { setSet(was); render(false); }); };
 CHANGE.accx = el => { setSet({ accx: el.value, acc: 'own' }); };
@@ -38,13 +38,13 @@ INPUT['ft-name'] = el => later('ft' + el.dataset.id, () => { const v = el.value.
 ACT['ft-del'] = el => {
   const id = el.dataset.id, t = typeOf(id), n = all('sess').filter(x => x.cat === id).length;
   if (ftypes().length < 2) { toast('Keep at least one type'); return false; }
-  if (n && !confirm(`Remove “${t.n}”? Its ${n} blocks stay, without a type.`)) return false;
+  if (n && !confirm(`Remove “${mk(t.n)}”? Its ${n} blocks stay, without a type.`)) return false;
   setSet({ ftypes: ftypes().filter(x => x.id !== id) }); if (T.cat === id) { T.cat = ''; saveL(); }
 };
 ACT['ft-up'] = el => { const l = [...ftypes()], i = l.findIndex(t => t.id === el.dataset.id); if (i < 1) return false; [l[i], l[i - 1]] = [l[i - 1], l[i]]; setSet({ ftypes: l }); };
 FORM['ft-add'] = f => { const v = f.querySelector('input').value.trim().slice(0, 24); if (!v) return false; if (ftypes().length >= 8) { toast('Eight types is the limit. Fewer is easier to use.'); return false; } setSet({ ftypes: [...ftypes(), { id: uid(), n: v }] }); };
 CHANGE['set-lens'] = el => { const l = [...new Set(el.value.split(/[^\d]+/).map(Number).filter(n => n >= 1 && n <= 240))].slice(0, 4); if (!l.length) { toast('Write minutes, like 25, 50, 90'); return; } setSet({ lens: l }); };
-CHANGE['set-tags'] = el => { const l = [...new Set(el.value.split(',').map(s => s.trim().toLowerCase().replace(/^#/, '').slice(0, 18)).filter(Boolean))].slice(0, 18); if (l.length) setSet({ jtags: l }); };
+CHANGE['set-tags'] = el => { const l = [...new Set(el.value.split(',').map(s => s.trim().toLowerCase().replace(/^#/, '').slice(0, 18)).filter(Boolean).map(s => PL && DEF_SET.jtags.find(t => dn(t) === s) || s))].slice(0, 18); if (l.length) setSet({ jtags: l }); };
 
 /* ---------- sections ---------- */
 const SEC = {
@@ -80,6 +80,16 @@ const SEC = {
     ${opt('Changing tabs', '', pick('trans', [['rise', 'Rise'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['fade', 'Fade'], ['none', 'Instant']]))}
     ${opt('Start animation', 'Click or press a key to skip it', `<button class="pill" data-act="intro-play">Play</button>${pick('intro', [[1, 'Full'], [2, 'Short'], [0, 'Off']])}`)}
     <button class="link" data-act="look-reset">Back to the original look</button>`,
+  sound: () => { const s = k => sw(AU.P[k], `data-act="au-t" data-f="${k}"`, k), r = (k, l) => `<input class="rng" type="range" min="0" max="100" value="${AU.P[k]}" style="--v:${AU.P[k]}%" data-in="au" data-f="${k}" aria-label="${l}">`; return `<h3>Sound &amp; language</h3>
+    ${opt('Language', '', `<div class="segs"><button class="seg ${PL ? '' : 'on'}" data-act="lang" data-v="en">English</button><button class="seg ${PL ? 'on' : ''}" data-act="lang" data-v="pl">Polski</button></div>`)}
+    <div class="sth">Music</div>
+    ${opt('Background music', 'Slow night jazz, played live by the app. It never repeats the same way.', s('music'))}
+    ${opt('Music volume', '', r('vol', 'Music volume'))}
+    ${opt('Saxophone', '', s('sax'))}${opt('Vinyl crackle', '', s('vinyl'))}${opt('Rain', '', s('rain'))}
+    <div class="sth">Sound effects</div>
+    ${opt('Sound effects', 'Soft notes in the same key as the music', '<button class="pill" data-act="au-try">Listen</button>' + s('sfx'))}
+    ${opt('Effects volume', '', r('svol', 'Effects volume'))}
+    ${opt('Sound when a timer ends', '', tog('sound', 'Sound'))}`; },
   today: () => `<h3>Today</h3><p class="hint">Your day always stays in the middle.</p>${opt('Timetable', 'Bring your classes in from an .ics file, for example from USOSweb', '<button class="btn" data-act="tt-open">Import timetable</button>')}<div class="sth">The ring</div>
     ${opt('Names of your blocks', '', pick('ringl', [['around', 'Around the ring'], ['list', 'List beside it'], ['off', 'Only when I point']]))}
     ${opt('Thickness', '', pick('ringw', [['slim', 'Slim'], ['normal', 'Normal'], ['bold', 'Bold']]))}
@@ -93,20 +103,19 @@ const SEC = {
     ${opt('Boxes in the top right', 'Click one in the header to jump to it', chips('tiles', [['tasks', 'Tasks today'], ['focus', 'Focus today'], ['next', 'Next up'], ['due', 'Due soon'], ['habits', 'Habits'], ['water', 'Water'], ['money', 'Balance'], ['streak', 'Journal streak']]))}
     ${opt('Your name', 'You can also click it in the header', `<input class="nin wide" data-in="set-f" data-f="name" value="${esc(SET().name)}" placeholder="Wanderer" autocomplete="off">`)}`,
   focus: () => `<h3>Focus</h3><div class="opt col"><div><b>Types of work</b><small>What you want to see on the timeline. Rename freely, old blocks follow.</small></div>
-    <div class="ftl">${ftypes().map((t, i) => `<div class="ftr"><i class="tdot" style="--c:${tint(i)}"></i><input data-in="ft-name" data-id="${t.id}" value="${esc(t.n)}" autocomplete="off" aria-label="Type name"><button class="ic" data-act="ft-up" data-id="${t.id}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="ic" data-act="ft-del" data-id="${t.id}" aria-label="Remove">×</button></div>`).join('')}
+    <div class="ftl">${ftypes().map((t, i) => `<div class="ftr"><i class="tdot" style="--c:${tint(i)}"></i><input data-in="ft-name" data-id="${t.id}" value="${esc(dn(t.n))}" autocomplete="off" aria-label="Type name"><button class="ic" data-act="ft-up" data-id="${t.id}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="ic" data-act="ft-del" data-id="${t.id}" aria-label="Remove">×</button></div>`).join('')}
     <form class="adder" data-form="ft-add"><input placeholder="New type…" autocomplete="off" aria-label="New type"><button class="plus" aria-label="Add type">+</button></form></div></div>
     ${opt('Type colours', '', pick('ftint', [['quiet', 'Soft'], ['colour', 'Vivid']]))}
     ${opt('Daily goal', 'Minutes. 0 turns it off.', numIn('focusGoal', 'min="0" max="960" step="15"'))}
     ${opt('Timer lengths', 'Up to four, in minutes', `<input class="nin wide" data-ch="set-lens" value="${SET().lens.join(', ')}" autocomplete="off">`)}
     ${opt('Break length', 'Minutes', numIn('breakMin', 'min="1" max="60"'))}
-    ${opt('Start the break by itself', 'After a finished timer', tog('autoBreak', 'Automatic break'))}
-    ${opt('Sound when a timer ends', '', tog('sound', 'Sound'))}`,
+    ${opt('Start the break by itself', 'After a finished timer', tog('autoBreak', 'Automatic break'))}`,
   log: () => `<h3>Body &amp; Journal</h3>
     ${opt('Body cards', '', chips('insts', [['water', 'Water'], ['sleep', 'Sleep'], ['steps', 'Steps'], ['weight', 'Weight'], ['energy', 'Energy']]))}
     ${opt('Water goal', 'ml a day', numIn('waterGoal', 'min="250" step="250"'))}${opt('Sleep goal', 'Hours', numIn('sleepGoal', 'min="4" max="12" step="0.5"'))}${opt('Steps goal', 'A day', numIn('stepsGoal', 'min="1000" step="500"'))}
     ${opt('Year in moods', '', pick('yview', [['wheel', 'Ring of light'], ['grid', 'Grid']]))}
     ${opt('Question of the day', 'Shown above your journal line', tog('prompts', 'Question of the day'))}
-    <div class="opt col"><div><b>Journal tags</b><small>Separate them with commas</small></div><textarea class="nin area" rows="2" data-ch="set-tags" aria-label="Journal tags">${esc(SET().jtags.join(', '))}</textarea></div>
+    <div class="opt col"><div><b>Journal tags</b><small>Separate them with commas</small></div><textarea class="nin area" rows="2" data-ch="set-tags" aria-label="Journal tags">${esc(SET().jtags.map(dn).join(', '))}</textarea></div>
     ${opt('Currency', 'For the Money tab', `<input class="nin" data-in="set-f" data-f="currency" value="${esc(SET().currency)}" maxlength="4" autocomplete="off">`)}`,
   account: () => {
     const u = Sync.user;

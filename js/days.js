@@ -5,7 +5,7 @@
    ========================================================================== */
 let dyK = '', dyPx = 0, dyAcc = 0, dyAt = 0;
 const dDay = () => dyK || today();
-const dyRel = k => { const n = diffDays(k); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : n > 0 ? `In ${n} days` : `${-n} days ago`; };
+const dyRel = k => { const n = diffDays(k); return Math.abs(n) < 2 ? relDay(k) : n > 0 ? `In ${n} days` : `${-n} days ago`; };
 function dyGo(k) {
   const d = k > dDay() ? 1 : -1, same = k === dDay(); dyK = k === today() ? '' : k; hoverEv = null; render(false);
   if (same || SET().motion !== 'full') return false;
@@ -31,8 +31,8 @@ function dayPlan(k) {
   l.forEach(e => {
     const st = evState(e, k, nm), gap = end == null ? 0 : e.a - end, ov = l.filter(x => x !== e && x.a < e.b && e.a < x.b);
     if (gap >= 30) out.push(`<div class="gap"><i></i><em>${dur(gap)} free</em><i></i></div>`);
-    const sub = [st === 'now' && 'now', e.more, e.kind === 'task' ? (e.done ? 'task, done' : 'timed task') : e.rep && e.rep !== 'once' ? REP[e.rep].toLowerCase() : '', ov.length && 'overlaps ' + ov[0].n].filter(Boolean).join(' · ');
-    out.push(`<div class="row lrow ${st}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}" data-k="${k}" style="--c:${e.c}"><span class="lt"><b>${e.s}</b><small>${fromMin(e.b)}</small></span><i class="lb ${e.kind === 'task' ? 'o' : ''}"></i><span class="t">${esc(e.n)}<small>${esc(sub)}</small></span>${e.kind === 'task' ? `<button class="chk ${e.done ? 'on' : ''}" data-act="task-toggle" data-id="${e.id}" aria-label="${e.done ? 'Mark as not done' : 'Complete'}"></button>` : `<b>${dur(e.b - e.a)}</b>`}</div>`);
+    const sub = [st === 'now' && 'now', e.more, e.kind === 'task' ? (e.done ? 'task, done' : 'timed task') : e.rep && e.rep !== 'once' ? REP[e.rep].toLowerCase() : '', ov.length && 'overlaps ' + mk(ov[0].n)].filter(Boolean).join(' · ');
+    out.push(`<div class="row lrow ${st}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}" data-k="${k}" style="--c:${e.c}"><span class="lt"><b>${e.s}</b><small>${fromMin(e.b)}</small></span><i class="lb ${e.kind === 'task' ? 'o' : ''}"></i><span class="t">${esc(e.n)}<small>${esc(tr(sub))}</small></span>${e.kind === 'task' ? `<button class="chk ${e.done ? 'on' : ''}" data-act="task-toggle" data-id="${e.id}" aria-label="${e.done ? 'Mark as not done' : 'Complete'}"></button>` : `<b>${dur(e.b - e.a)}</b>`}</div>`);
     end = Math.max(end || 0, e.b);
   });
   const more = [...all('dl').filter(d => d.d === k).map(d => ['dl-open', d.id, d.n, d.done ? 'deadline, done' : 'deadline']), ...all('task').filter(t => t.due === k && !t.s).map(t => ['dy-task', t.id, t.title, t.done ? 'task, done' : 'task without a time'])];
@@ -49,10 +49,10 @@ function dayWheel(k) {
   ro = noonTop(); const names = ringNames(k, dyPx), [big, lab, sub] = dayCenter(k), d = parseKey(k);
   const h = `<section class="card h-orbit dy-c">
     <div class="ch"><div class="daynav"><button class="ic" data-act="d-day" data-v="-1" aria-label="Day before" title="Day before (←)">‹</button><button class="ic" data-act="d-day" data-v="1" aria-label="Day after" title="Day after (→)">›</button></div>
-      <div class="dy-t"><h2>${DAYS[d.getDay()]}, ${MON[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}</h2><span class="meta">${dyRel(k)}</span></div>
+      <div class="dy-t"><h2>${longDate(d, d.getFullYear() !== new Date().getFullYear())}</h2><span class="meta">${dyRel(k)}</span></div>
       <div class="daynav">${k !== today() ? '<button class="ic" data-act="d-day" data-v="0">Today</button>' : ''}<input type="date" class="dy-d" data-ch="d-date" value="${k}" aria-label="Go to a day"></div></div>
     <div class="orbit-body"><div class="rw"><div class="dial-wrap">${dialOrbits(k)}<svg class="dial" viewBox="0 0 400 400">${dialSVG(k)}${names.lines}</svg>
-      <div class="dial-center"><div class="dc-time ${k === today() ? '' : 'w'}">${big}</div><div class="dc-label" id="dyLab">${esc(lab)}</div><div class="dc-sub" id="dySub">${esc(sub)}</div></div></div>${names.html}</div></div>
+      <div class="dial-center"><div class="dc-time ${k === today() ? '' : 'w'}">${big}</div><div class="dc-label" id="dyLab">${esc(lab)}</div><div class="dc-sub" id="dySub">${esc(tr(sub))}</div></div></div>${names.html}</div></div>
     ${ringLegend(k)}${dayStrip(k)}</section>`;
   ro = 0; return h;
 }
