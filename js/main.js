@@ -36,7 +36,7 @@ function buildChrome() {
 addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!tour) qbOpen(); return; }
   if (tour) { if (e.key === 'Escape') tourEnd(); else if (e.key === 'ArrowRight') tourGo(1); else if (e.key === 'ArrowLeft' && tour.i) tourGo(-1); return; }
-  if (e.key === 'Escape') { if (dg) { dragEnd(e, false); return; } if (drawer) { closeDrawer(); return; } if (isTyping()) document.activeElement.blur(); return; }
+  if (e.key === 'Escape') { if (dyPop) { dyPop = 0; render(false); return; } if (dg) { dragEnd(e, false); return; } if (drawer) { closeDrawer(); return; } if (isTyping()) document.activeElement.blur(); return; }
   if (isTyping() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (drawer) { if (e.key.startsWith('Arrow') && walk(e.key)) e.preventDefault(); return; }
   const i = '123456789'.indexOf(e.key);

@@ -11,11 +11,28 @@ function dyGo(k) {
   if (same || SET().motion !== 'full' || stMove) return false;
   const v = panes.days.e, w = $('.dial-wrap', v);
   w.animate([{ opacity: .3, transform: `rotate(${d * 9}deg) scale(.985)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  $$('.rl,.dy-p .lrow,.dy-l .lrow', v).forEach(e => e.animate([{ opacity: 0 }, { opacity: getComputedStyle(e).opacity }], { duration: 200 }));
+  // read everything first, then animate: mixing the two makes the browser measure the page again for every row
+  const rw = $$('.rl,.dy-p .lrow,.dy-l .lrow', v), op = rw.map(e => getComputedStyle(e).opacity); rw.forEach((e, i) => e.animate([{ opacity: 0 }, { opacity: op[i] }], { duration: 200 }));
   return false;
 }
-ACT['d-day'] = el => dyGo(+el.dataset.v ? addDays(dDay(), +el.dataset.v) : today());
-ACT['d-pick'] = el => dyGo(el.dataset.k);
+// a day close by: the strip glides there and takes the ring with it; further away it simply opens
+function dyGlide(k) {
+  const s = stEl(), n = diffDays(k, dDay()); dyPop = 0; if (!n || !s || Math.abs(n) > 10 || SET().motion !== 'full' || Math.abs(diffDays(k, dyA)) > DYN - 14) return dyGo(k);
+  const p = $('#view .dy-pop'); if (p) p.remove(); stTo(diffDays(k, dyA) + DYN); return false;
+}
+ACT['d-day'] = el => { const v = +el.dataset.v; return !v ? dyGlide(today()) : Math.abs(v) > 1 ? dyGlide(addDays(stAim == null ? dDay() : addDays(dyA, Math.round(stAim) - DYN), v)) : dyGo(addDays(dDay(), v)); };
+ACT['d-pick'] = el => dyGlide(el.dataset.k);
+/* a whole month to choose from */
+let dyPop = 0, dyM = '';
+ACT['d-pop'] = () => { dyPop = dyPop ? 0 : 1; dyM = monthKey(dDay()); };
+ACT['d-pm'] = el => { const [y, m] = dyM.split('-').map(Number); dyM = monthKey(dkey(new Date(y, m - 1 + +el.dataset.v, 1, 12))); };
+document.addEventListener('pointerdown', e => { if (dyPop && route === 'days' && e.target.closest && !e.target.closest('.dy-pop,[data-act="d-pop"]')) { dyPop = 0; const p = $('#view .dy-pop'); if (p) p.remove(); } });
+const dyDots = l => { const c = [...new Set(l.map(b => b.c))].slice(0, 5); return `<span class="dts">${c.map(x => `<i style="--c:${x}"></i>`).join('')}</span>`; };
+function dyMonth() {
+  const [y, m] = dyM.split('-').map(Number), s0 = weekStart(dyM + '-01'), rows = Math.ceil((diffDays(dyM + '-01', s0) + daysInMonth(y, m - 1)) / 7), k = dDay(), t = today(); let h = '';
+  for (let i = 0; i < rows * 7; i++) { const d = addDays(s0, i), dl = all('dl').some(x => x.d === d && !x.done); h += `<button class="${monthKey(d) === dyM ? '' : 'out'} ${d === k ? 'on' : ''} ${d === t ? 'td' : ''}" data-act="d-pick" data-k="${d}" aria-label="${fmtDate(d)}"><b>${+d.slice(8)}${dl ? '<u></u>' : ''}</b>${dyDots(blocksFor(d))}</button>`; }
+  return `<div class="dy-pop" role="dialog" aria-label="Pick a day"><div class="dyp-h"><button class="ic" data-act="d-pm" data-v="-1" aria-label="Earlier">‹</button><h3>${MON[m - 1]} ${y}</h3><button class="ic" data-act="d-pm" data-v="1" aria-label="Later">›</button></div><div class="dyp-g">${[1, 2, 3, 4, 5, 6, 0].map(x => `<small>${DAY3[x]}</small>`).join('')}${h}</div></div>`;
+}
 CHANGE['d-date'] = el => { if (/^\d{4}-\d\d-\d\d$/.test(el.value)) dyGo(el.value); return false; };
 
 const dyMin = l => l.reduce((a, e) => a + e.b - e.a, 0);
@@ -43,11 +60,12 @@ function dayPlan(k) {
 ACT['dy-task'] = el => openDrawer('task', el.dataset.id);
 function dayStrip(k) {
   // one long strip of days that really scrolls; it is only built again when the data changes
-  if (!dyA || Math.abs(diffDays(k, dyA)) > DYN - 14) dyA = k; const st = `${ver}|${dyA}|${today()}`; if (dyS.at === st) { const e = panes.days && $('.dy-s', panes.days.e); return e && e.dataset.h === st ? `<div class="dy-sw"><div class="dy-s" data-h="${st}"></div></div>` : dyS.h; }
-  const ks = [...Array(DYN * 2 + 1)].map((_, i) => addDays(dyA, i - DYN)), v = ks.map(d => [dyMin(blocksFor(d)), minOn(d)]), mx = Math.max(240, ...v.flat());
-  dyS = { at: st, h: `<div class="dy-sw"><div class="dy-s" data-h="${st}">${ks.map((d, i) => `<button class="${d === today() ? 'td' : ''} ${d.slice(8) === '01' ? 'fm' : ''}" data-act="d-pick" data-k="${d}" data-tip="${esc(`${fmtDate(d)}: ${dur(v[i][0])} planned, ${dur(v[i][1])} focused`)}"><span><i style="height:${(v[i][0] / mx * 100).toFixed(0)}%"></i><i class="f" style="height:${(v[i][1] / mx * 100).toFixed(0)}%"></i></span><small>${DAY3[parseKey(d).getDay()]}</small><b>${parseKey(d).getDate()}</b>${d.slice(8) === '01' ? `<em>${MON3[parseKey(d).getMonth()]}</em>` : ''}</button>`).join('')}</div></div>` };
-  return dyS.h;
+  if (!dyA || Math.abs(diffDays(k, dyA)) > DYN - 14) dyA = k; const st = `${ver}|${dyA}|${today()}`; if (dyS.at === st) { const e = panes.days && $('.dy-s', panes.days.e); return e && e.dataset.h === st ? dyWrap(`<div class="dy-s" data-h="${st}"></div>`) : dyWrap(dyS.h); }
+  const ks = [...Array(DYN * 2 + 1)].map((_, i) => addDays(dyA, i - DYN)), t = today();
+  dyS = { at: st, h: `<div class="dy-s" data-h="${st}">${ks.map(d => { const x = parseKey(d), w = x.getDay(), l = blocksFor(d), f = minOn(d); return `<button class="${d === t ? 'td' : ''} ${w % 6 ? '' : 'we'} ${w === 1 ? 'mo' : ''}" data-act="d-pick" data-k="${d}" data-tip="${esc(`${fmtDate(d)}: ${dur(dyMin(l))} planned, ${dur(f)} focused`)}"><small>${d === t ? 'Today' : d.slice(8) === '01' ? `<em>${MON3[x.getMonth()]}</em>` : DAY3[w]}</small><b>${x.getDate()}</b>${dyDots(l)}</button>`; }).join('')}</div>` };
+  return dyWrap(dyS.h);
 }
+const dyWrap = h => `<div class="dy-bar"><button class="ic" data-act="d-day" data-v="-7" aria-label="A week earlier" title="A week earlier">«</button><div class="dy-sw">${h}</div><button class="ic" data-act="d-day" data-v="7" aria-label="A week later" title="A week later">»</button></div>`;
 /* the strip leads: whatever day is in its middle is the day on the ring */
 const DYN = 60; let dyS = { at: '', h: '' }, stMove = 0, stAim = null, stRaf = 0, stIdle = 0, stHand = 0;
 const stEl = () => $('#view .dy-s'), stW = s => { if (s._ww !== innerWidth || !s._w) { s._ww = innerWidth; s._w = s.firstElementChild ? s.firstElementChild.offsetWidth + 4 : 58; } return s._w; }, stPos = s => s.scrollLeft / stW(s);
@@ -75,10 +93,10 @@ function dayWheel(k) {
   const h = `<section class="card h-orbit dy-c">
     <div class="ch"><div class="daynav"><button class="ic" data-act="d-day" data-v="-1" aria-label="Day before" title="Day before (←)">‹</button><button class="ic" data-act="d-day" data-v="1" aria-label="Day after" title="Day after (→)">›</button></div>
       <div class="dy-t"><h2>${longDate(d, d.getFullYear() !== new Date().getFullYear())}</h2><span class="meta">${dyRel(k)}</span></div>
-      <div class="daynav">${k !== today() ? '<button class="ic" data-act="d-day" data-v="0">Today</button>' : ''}<input type="date" class="dy-d" data-ch="d-date" value="${k}" aria-label="Go to a day"></div></div>
+      <div class="daynav">${k !== today() ? '<button class="ic" data-act="d-day" data-v="0">Today</button>' : ''}<button class="ic dy-cal ${dyPop ? 'on' : ''}" data-act="d-pop" aria-expanded="${!!dyPop}"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg><span>${MON[d.getMonth()]}</span></button></div></div>
     <div class="orbit-body"><div class="rw"><div class="dial-wrap" data-ring="${k}">${dialOrbits(k)}<svg class="dial" viewBox="0 0 400 400">${dialSVG(k)}${names.lines}</svg>
       <div class="dial-center"><div class="dc-time ${k === today() ? '' : 'w'}">${big}</div><div class="dc-label" id="dyLab">${esc(lab)}</div><div class="dc-sub" id="dySub">${esc(tr(sub))}</div></div></div>${names.html}</div></div>
-    ${ringLegend(k)}${dayStrip(k)}</section>`;
+    ${ringLegend(k)}${dayStrip(k)}${dyPop ? dyMonth() : ''}</section>`;
   ro = 0; return h;
 }
 VIEWS.days = {

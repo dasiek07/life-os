@@ -46,13 +46,17 @@ function colMap() {
 const colOf = n => { const p = pcols(); return p ? p[colMap()[String(n).toLowerCase()] || 0] : '#c9ccd6'; };
 // blocks at the same time get lanes next to each other; at = where the name points to
 function ringBlocks(k) {
-  const l = blocksFor(k), pal = pcols(); let g = [], end = -1, ends = [];
+  const l = blocksFor(k), pal = pcols();
+  if (pal) l.forEach((e, i) => { if (!pal.includes(e.c)) return; const near = l.slice(0, i).filter(x => x.n !== e.n && x.b > e.a - 30).map(x => x.c); if (near.includes(e.c)) { let j = pal.indexOf(e.c); for (let q = 0; q < 10 && near.includes(pal[j]); q++) j = (j + 3) % 10; e.c = pal[j]; } });
+  return laneBlocks(l);
+}
+function laneBlocks(l, max = 3) {
+  let g = [], end = -1, ends = [];
   const close = () => { g.forEach(e => { e.of = ends.length; }); g = []; ends = []; };
-  l.forEach((e, i) => {
+  l.forEach(e => {
     const b = Math.max(e.b, e.a + 9); if (e.a >= end) close();
-    let n = ends.findIndex(x => x <= e.a); if (n < 0) n = ends.length < 3 ? ends.length : ends.indexOf(Math.min(...ends));
+    let n = ends.findIndex(x => x <= e.a); if (n < 0) n = ends.length < max ? ends.length : ends.indexOf(Math.min(...ends));
     ends[n] = b; e.ln = n; g.push(e); end = Math.max(end, b);
-    if (pal && pal.includes(e.c)) { const near = l.slice(0, i).filter(x => x.n !== e.n && x.b > e.a - 30).map(x => x.c); if (near.includes(e.c)) { let j = pal.indexOf(e.c); for (let q = 0; q < 10 && near.includes(pal[j]); q++) j = (j + 3) % 10; e.c = pal[j]; } }
   });
   close();
   l.forEach(e => {
@@ -143,10 +147,15 @@ const RINGW = { slim: [17, 11], normal: [24, 17], bold: [30, 23] }, RP = 167, RF
 const noonTop = () => SET().ringt === 'noon' ? 720 : 0;
 // where on the ring is the pointer? (quarter hours)
 function dialMin(el, e) { const r = el.getBoundingClientRect(), a = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) + Math.PI / 2; return (Math.round(((a + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 96) * 15 + 1440 - noonTop()) % 1440; }
+/* two people on one ring: yours is solid, the other person is striped, together is half and half */
+const hxDefs = l => { const cs = [...new Set(l.filter(e => e.w && e.w !== 'me').map(e => e.c))]; return cs.length ? `<defs>${cs.map(c => `<pattern id="hx${c.slice(1)}" patternUnits="userSpaceOnUse" width="5.2" height="5.2" patternTransform="rotate(45)"><rect width="5.2" height="5.2" fill="#15151a"/><rect width="5.2" height="5.2" fill="${c}" opacity=".2"/><rect width="2.5" height="5.2" fill="${c}"/></pattern>`).join('')}</defs>` : ''; };
+const hxFill = e => e.w && e.w !== 'me' ? `;fill:url(#hx${e.c.slice(1)})` : '';
+const hxHalf = (e, r0, r1, a, b) => e.w === 'both' ? `<path class="hxh" style="--c:${e.c}" d="${sector((r0 + r1) / 2 - 1, r1 + .8, a + .6, b - .6)}"/>` : '';
 const evState = (e, k, nm) => e.done ? 'past' : k !== today() ? 'future' : nm >= e.b ? 'past' : nm >= e.a ? 'now' : 'future';
-function dialSVG(k) {
-  const nm = nowMin(), isToday = k === today(), blocks = ringBlocks(k), [wp, wf] = RINGW[SET().ringw] || RINGW.normal;
-  let s = '';
+// o = { blocks, foc }: the Calendar brings its own lists with two people in them
+function dialSVG(k, o = {}) {
+  const nm = nowMin(), isToday = k === today(), blocks = o.blocks || ringBlocks(k), [wp, wf] = RINGW[SET().ringw] || RINGW.normal;
+  let s = hxDefs(blocks.concat(o.foc || []));
   for (let q = 0; q < 48; q++) {
     const h = q / 2, a = ang(h * 60), mj = h % 3 === 0, [x1, y1] = pt(mj ? 186 : h % 1 ? 191.5 : 189, a), [x2, y2] = pt(194, a);
     s += `<line class="tick ${mj ? 'h' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
@@ -156,14 +165,15 @@ function dialSVG(k) {
   // the part of the day that is over is a little lighter
   if (isToday && nm > 1) s += `<path class="gone" d="${arc(RP, 0, nm)}" stroke-width="${wp}"/><path class="gone" d="${arc(RF, 0, nm)}" stroke-width="${wf}"/>`;
   blocks.forEach(e => {
-    s += `<path class="ev ${evState(e, k, nm)} ${e.kind === 'task' ? 'tk' : ''} ${hoverEv === e.id ? 'hi' : ''}" data-ev="${e.id}" data-kind="${e.kind}" data-act="block-open" data-id="${e.id}" data-k="${k}" style="--c:${e.c}" d="${sector(...laneR(e, wp), e.a, Math.max(e.b, e.a + 9))}"/>`;
+    s += `<path class="ev ${evState(e, k, nm)} ${e.kind === 'task' ? 'tk' : ''} ${hoverEv === e.id ? 'hi' : ''}" data-ev="${e.id}" data-kind="${e.kind}" data-act="block-open" data-id="${e.id}" data-k="${k}" style="--c:${e.c}${hxFill(e)}" d="${sector(...laneR(e, wp), e.a, Math.max(e.b, e.a + 9))}"/>${hxHalf(e, ...laneR(e, wp), e.a, Math.max(e.b, e.a + 9))}`;
   });
+  if (o.foc) o.foc.forEach(x => { const h = (wf - 2 - (x.of - 1) * 1.5) / x.of, r1 = RF + wf / 2 - 1 - x.ln * (h + 1.5); s += `<path class="fs ${x.live ? 'live' : ''} ${hoverEv === x.ev ? 'hi' : ''}" style="--c:${x.c}${hxFill(x)}" data-ev="${x.ev}" ${x.id ? `data-act="sess-open" data-id="${x.id}" data-s="${x.i}"` : `data-act="noop" data-id="${x.ev}"`} d="${sector(r1 - h, r1, x.a, Math.max(x.a + 6, x.b))}"/>`; });
   // what really happened: focus sessions on the inner band, one colour per type of work
-  sessOn(k).forEach(x => {
+  if (!o.foc) sessOn(k).forEach(x => {
     const ty = typeOf(x.cat);
     segsOf(x).forEach((g, i) => { const [m1, m2] = span(g, k); s += `<path class="fs ${hoverEv === 's' + x.id ? 'hi' : ''}" style="--c:${ty.c}" data-ev="s${x.id}" data-act="sess-open" data-id="${x.id}" data-s="${i}" d="${sector(RF - wf / 2 + 1, RF + wf / 2 - 1, m1, Math.max(m1 + 6, m2))}"/>`; });
   });
-  if (isToday) liveSegs().filter(g => keyOf(g[0]) === k).forEach(g => { const [m1, m2] = span(g, k); s += `<path class="fs live" style="--c:${typeOf(T.cat).c}" d="${sector(RF - wf / 2 + 1, RF + wf / 2 - 1, m1, Math.max(m1 + 6, m2))}"/>`; });
+  if (isToday && !o.foc) liveSegs().filter(g => keyOf(g[0]) === k).forEach(g => { const [m1, m2] = span(g, k); s += `<path class="fs live" style="--c:${typeOf(T.cat).c}" d="${sector(RF - wf / 2 + 1, RF + wf / 2 - 1, m1, Math.max(m1 + 6, m2))}"/>`; });
   if (isToday) {
     const an = ang(nm), [hx1, hy1] = pt(RF - wf / 2 - 3, an), [hx2, hy2] = pt(195, an), [dx, dy] = pt(195, an);
     s += `<line class="hand" x1="${hx1.toFixed(1)}" y1="${hy1.toFixed(1)}" x2="${hx2.toFixed(1)}" y2="${hy2.toFixed(1)}"/><circle class="nowdot" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="4.5"/>`;
@@ -175,9 +185,10 @@ const dialOrbits = (k, r = 195) => { const [x, y] = pt(r, ang(nowMin())); return
 
 /* names around the ring: each one sits next to its own block, pushed apart when it gets crowded */
 let ringPx = 0;
-function ringNames(k, px = ringPx) {
+const whoTag = e => e.w === 'you' ? ' · ' + esc(Pair.name) : e.w === 'both' ? ' · together' : '';
+function ringNames(k, px = ringPx, list) {
   const nm = nowMin(), wp = (RINGW[SET().ringw] || RINGW.normal)[0], d = px || 520, gap = 39 / d, lim = .5 - 15 / d, side = [[], []];
-  ringBlocks(k).forEach(e => { const a = ang(e.at), c = Math.cos(a), y = Math.sin(a) * .5; side[c >= 0 ? 0 : 1].push({ e, a, y0: y, y: clamp(y, -lim, lim) }); });
+  (list || ringBlocks(k)).forEach(e => { const a = ang(e.at), c = Math.cos(a), y = Math.sin(a) * .5; side[c >= 0 ? 0 : 1].push({ e, a, y0: y, y: clamp(y, -lim, lim) }); });
   let lines = '', html = '';
   side.forEach((l, sd) => {
     const max = Math.max(1, Math.floor(2 * lim / gap) + 1);
@@ -188,13 +199,13 @@ function ringNames(k, px = ringPx) {
     l.forEach(({ e, a, y }) => {
       const x = Math.sqrt(Math.max(0, .525 * .525 - y * y)) + .012, s = sd ? -1 : 1, st = evState(e, k, nm), [ax, ay] = pt(197, a), [bx, by] = pt(laneR(e, wp)[1] + 1.5, a);
       lines += `<path class="lead ${st}" style="--c:${e.c}" d="M${bx.toFixed(1)} ${by.toFixed(1)}L${ax.toFixed(1)} ${ay.toFixed(1)}L${(200 + s * (x - .008) * 400).toFixed(1)} ${(200 + y * 400).toFixed(1)}"/>`;
-      html += `<button class="rl ${sd ? 'l' : 'r'} ${st} ${hoverEv === e.id ? 'hi' : ''}" style="--c:${e.c};--x:${x.toFixed(4)};--y:${y.toFixed(4)}" data-k="${k}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}" title="${esc(`${e.s}–${e.e} ${e.n}`)}"><b><i></i>${e.s}${st === 'now' ? ' · now' : e.kind === 'task' ? (e.done ? ' ✓' : ' · task') : e.more ? ' · ' + esc(e.more) : ''}</b><span>${esc(e.n)}</span></button>`;
+      html += `<button class="rl ${sd ? 'l' : 'r'} ${st} ${hoverEv === e.id ? 'hi' : ''}" style="--c:${e.c};--x:${x.toFixed(4)};--y:${y.toFixed(4)}" data-k="${k}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}" title="${esc(`${e.s}–${e.e} ${e.n}`)}"><b><i${e.w ? ` class="w-${e.w}"` : ''}></i>${e.s}${whoTag(e)}${st === 'now' ? ' · now' : e.kind === 'task' ? (e.done ? ' ✓' : ' · task') : e.more ? ' · ' + esc(e.more) : ''}</b><span>${esc(e.n)}</span></button>`;
     });
   });
   return { lines, html };
 }
-function centerText(k) {
-  const nm = nowMin(), blocks = blocksFor(k), hov = hoverEv && blocks.find(b => b.id === hoverEv);
+function centerText(k, list) {
+  const nm = nowMin(), blocks = list || blocksFor(k), hov = hoverEv && blocks.find(b => b.id === hoverEv);
   if (hov) return [`${hov.s} – ${hov.e}${hov.more ? ' · ' + hov.more : ''}`, hov.n];
   if (hoverEv && hoverEv[0] === 's') { const x = R(hoverEv.slice(1)); if (x && x.type === 'sess') return [`${hm(x.start)} – ${hm(endOf(x))} · ${dur(x.min)}`, typeOf(x.cat).n + (x.label ? ': ' + x.label : '')]; }
   const now = blocks.find(e => nm >= e.a && nm < e.b && !e.done), next = blocks.find(e => e.a > nm);
@@ -204,13 +215,14 @@ function centerText(k) {
 }
 function paintCenter() {
   if (route === 'days' && $('#dyLab')) { const [, x, y] = dayCenter(dDay()); $('#dyLab').textContent = x; $('#dySub').textContent = y; return; }
+  if (route === 'calendar') { const z = $('#clLab'); if (z) { const [x, y] = calCenter(); z.textContent = x; $('#clSub').textContent = y; } return; }
   const l = $('#dcLabel'), s = $('#dcSub'); if (!l) return;
   const [a, b] = centerText(today()); l.textContent = a; s.textContent = b;
 }
 function setHover(id) {
   if (hoverEv === id) return; hoverEv = id;
   $$('.h-orbit .dial [data-ev]').forEach(p => p.classList.toggle('hi', p.dataset.ev === id));
-  $$('.h-orbit .rl, #planList .blk, .lrow[data-ev]').forEach(c => c.classList.toggle('hi', c.dataset.ev === id));
+  $$('.h-orbit .rl, #planList .blk, .lrow[data-ev], .cl [data-ev]:not(path)').forEach(c => c.classList.toggle('hi', c.dataset.ev === id));
   paintCenter();
 }
 // time that is still free today, up to 22:00

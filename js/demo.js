@@ -22,7 +22,7 @@ function demoSwap(on) {
   S = s && s.v === 5 && s.recs ? s : { v: 5, recs: {} }; idx = null; if (on) demoLook();
   swapIn(L, l || {}); if (!L.dev) L.dev = uid();
   L.timer = swapIn(T, L.timer && L.timer.segs ? { ...L.timer } : { mode: 'up', m: 25, run: false, seg: 0, segs: [], brk: false, label: '', cat: '', taskId: '' });
-  yCache = { sig: '', grid: '' }; galSig = []; gz = { s: 1, x: 0, y: 0 }; hoverEv = null; dyK = ''; dyA = ''; tkB = 'today'; tkSkip = 0; tkWhen = ''; ywK = ''; lookSig = '';
+  yCache = { sig: '', grid: '' }; galSig = []; gz = { s: 1, x: 0, y: 0 }; hoverEv = null; dyK = ''; dyA = ''; dyPop = 0; tkSub = ''; ywK = ''; lookSig = '';
   seed(); idx = null; ver++; autoTx(); if (!on) tmCatchUp(); Object.values(panes).forEach(p => { p.at = ''; p.v = -1; });
   const db = $('#demoBtn'); db.classList.toggle('on', on); db.setAttribute('aria-checked', on);
   if (route !== 'settings' && !isVis(route)) route = 'today'; if (location.hash !== '#' + route) history.replaceState(null, '', '#' + route);
@@ -192,11 +192,11 @@ function demoSeed() {
   const goal = (nm, cat, startAgo, due, why, ms, doneAgo) => rec('goal', { n: nm, cat, due: due == null ? '' : addDays(t0, due), why, p: 0, done: doneAgo != null, doneAt: doneAgo != null ? at(addDays(t0, -doneAgo), 19) : 0,
     ms: ms.map(([t, ago], i) => ({ id: 'm' + i, t, d: ago != null, at: ago != null ? at(addDays(t0, -ago), 17, 30) : 0 })) }, at(addDays(t0, -startAgo), 10));
   goal('Build a 3-axis robot arm', 'Projects', 230, 9, 'Proof that I can take an idea all the way.', [['CAD model', 190], ['Print all parts', 141], ['Motors and drivers', 97], ['Firmware v1', 52], ['Inverse kinematics', null], ['Demo day', null]]);
-  goal('Semester GPA of 4.8', 'Study', 85, 45, 'Keeps the scholarship.', [['Calculus midterm', 38], ['Electronics test', 24], ['Control midterm', null], ['Final exams', null]]);
+  Object.assign(goal('Semester GPA of 4.8', 'Study', 85, 45, 'Keeps the scholarship.', [['Calculus midterm', 38], ['Electronics test', 24], ['Control midterm', null], ['Final exams', null]]), { by: 'time', from: addDays(t0, -85) });
   goal('Run a half marathon', 'Health', 160, 110, '', [['5 km', 142], ['10 km', 71], ['15 km', 12], ['21.1 km', null]]);
   goal('Save 8 000 PLN', 'Money', 270, 90, 'Six months of calm.', [['2 000 saved', 201], ['4 000 saved', 117], ['6 000 saved', 20], ['8 000 saved', null]]);
   goal('Ship my C++ game', 'Skills', 120, 60, '', [['Movement', 104], ['Enemies', 77], ['Inventory', 41], ['Save system', null], ['Release build', null]]);
-  goal('Read 24 books this year', 'Personal', 270, 8, '', [['8 books', 205], ['14 books', 128], ['21 books', 29], ['24 books', null]]);
+  Object.assign(goal('Read 24 books this year', 'Personal', 270, 8, '', []), { by: 'num', cur: 22, tot: 24, unit: PL ? 'książek' : 'books' });
   goal('Play five songs on guitar', 'Personal', 150, null, '', [['Wonderwall', 121], ['Blackbird', 66], ['Dust in the Wind', 18], ['Fourth song', null], ['Fifth song', null]]);
   goal('Land a summer internship', 'Career', 180, null, '', [['CV', 160], ['Ten applications', 88], ['Offer', 6]], 6);
   goal('Run 10 km non-stop', 'Health', 265, null, '', [['5 km', 210], ['8 km', 112], ['10 km', 71]], 71);

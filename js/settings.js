@@ -3,7 +3,7 @@
    SETTINGS — tabs, look, home, focus, targets, account & sync, data, guide
    Every choice lives in the one 'settings' record, so it syncs like the rest.
    ========================================================================== */
-const SECS = [['tabs', 'Tabs'], ['look', 'Look'], ['sound', 'Sound & language'], ['today', 'Today'], ['focus', 'Focus'], ['log', 'Body & Journal'], ['account', 'Account & sync'], ['data', 'Your data'], ['guide', 'How to use']];
+const SECS = [['tabs', 'Tabs'], ['look', 'Look'], ['sound', 'Sound & language'], ['today', 'Today'], ['focus', 'Focus'], ['log', 'Body, Journal & Vault'], ['account', 'Account & sync'], ['data', 'Your data'], ['guide', 'How to use']];
 let setBack = 'today';
 ACT['settings-open'] = el => {
   if (el && el.dataset && el.dataset.sec) { L.setSec = el.dataset.sec; saveL(); }
@@ -138,10 +138,11 @@ const SEC = {
     ${opt('Timer lengths', 'Up to four, in minutes', `<input class="nin wide" data-ch="set-lens" value="${SET().lens.join(', ')}" autocomplete="off">`)}
     ${opt('Break length', 'Minutes', numIn('breakMin', 'min="1" max="60"'))}
     ${opt('Start the break by itself', 'After a finished timer', tog('autoBreak', 'Automatic break'))}`,
-  log: () => `<h3>Body &amp; Journal</h3>
+  log: () => `<h3>Body, Journal &amp; Vault</h3>
     ${opt('Body cards', '', chips('insts', [['water', 'Water'], ['sleep', 'Sleep'], ['steps', 'Steps'], ['weight', 'Weight'], ['energy', 'Energy']]))}
     ${opt('Water goal', 'ml a day', numIn('waterGoal', 'min="250" step="250"'))}${opt('Sleep goal', 'Hours', numIn('sleepGoal', 'min="4" max="12" step="0.5"'))}${opt('Steps goal', 'A day', numIn('stepsGoal', 'min="1000" step="500"'))}
-    ${opt('Year in moods', '', pick('yv', [['hills', 'Hills'], ['wheel', 'Ring of light'], ['grid', 'Grid']]))}
+    ${opt('Year in moods', '', pick('yv', [['hills', 'Hills'], ['months', 'Hills by month'], ['wheel', 'Ring of light'], ['grid', 'Grid']]))}
+    ${opt('Shown in the Vault', 'What you turn off stays saved, the Vault only leaves it out', chips('vshow', VSHOW()))}
     ${opt('Question of the day', 'Shown above your journal line', tog('prompts', 'Question of the day'))}
     <div class="opt col"><div><b>Journal tags</b><small>Separate them with commas</small></div><textarea class="nin area" rows="2" data-ch="set-tags" aria-label="Journal tags">${esc(SET().jtags.map(dn).join(', '))}</textarea></div>
     ${opt('Currency', 'For the Money tab', `<input class="nin" data-in="set-f" data-f="currency" value="${esc(SET().currency)}" maxlength="4" autocomplete="off">`)}`,

@@ -55,7 +55,7 @@ const Pair = {
 // what arrives was written by another account: keep only what is known, in the right shape
 function safeShare(d) {
   if (!d || typeof d !== 'object') return null; const T5 = /^\d\d:\d\d$/, K = /^\d{4}-\d\d-\d\d$/, tx = (s, n = 80) => String(s == null ? '' : s).replace(/[\uE000\uE001]/g, '').slice(0, n), hx = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '', o = { v: 1, name: tx(d.name, 40), col: hx(d.col), days: {}, foc: {}, resp: {}, live: null, ping: null };
-  for (const k in d.days || {}) if (K.test(k) && Array.isArray(d.days[k])) o.days[k] = d.days[k].slice(0, 40).filter(x => Array.isArray(x) && T5.test(x[0]) && T5.test(x[1])).map(x => [x[0], x[1], tx(x[2]), x[3] === 't' ? 't' : 'p', tx(x[4], 60).replace(/[^\w|:-]/g, ''), x[5] ? 1 : 0, tx(x[6], 60)]);
+  for (const k in d.days || {}) if (K.test(k) && Array.isArray(d.days[k])) o.days[k] = d.days[k].slice(0, 40).filter(x => Array.isArray(x) && T5.test(x[0]) && T5.test(x[1])).map(x => [x[0], x[1], tx(x[2]), x[3] === 't' ? 't' : 'p', tx(x[4], 60).replace(/[^\w|:-]/g, ''), x[5] ? 1 : 0, tx(x[6], 60), hx(x[7])]);
   for (const k in d.foc || {}) if (K.test(k) && Array.isArray(d.foc[k])) o.foc[k] = d.foc[k].slice(0, 60).filter(x => Array.isArray(x) && x[0] >= 0 && x[1] <= 1440 && x[1] > x[0]).map(x => [+x[0], +x[1], tx(x[2], 30), hx(x[3])]);
   for (const k in d.resp || {}) if (/^[\w|:-]{1,80}$/.test(k)) o.resp[k] = d.resp[k] === 'yes' ? 'yes' : 'no';
   if (d.live && +d.live.since > 0) o.live = { since: +d.live.since, type: tx(d.live.type, 30), col: hx(d.live.col) };
@@ -65,7 +65,7 @@ const SHARE = () => ({ names: 1, tasks: 0, focus: 1, live: 1, ...(SET().share ||
 function myShare() {
   const sh = SHARE(), t = today(), days = {}, foc = {}, resp = {};
   for (let i = -35; i <= 120; i++) {
-    const k = addDays(t, i), l = ownBlocks(k).filter(b => b.kind === 'plan' || sh.tasks); if (l.length) days[k] = l.slice(0, 40).map(b => { const p = R(b.id) || {}, open = sh.names || p.tog; return [b.s, b.kind === 'plan' ? b.e || fromMin(b.b) : fromMin(b.b), open ? b.n : '', b.kind === 'task' ? 't' : 'p', b.id, p.tog ? 1 : 0, open && b.more ? b.more : '']; });
+    const k = addDays(t, i), l = ownBlocks(k).filter(b => b.kind === 'plan' || sh.tasks); if (l.length) days[k] = l.slice(0, 40).map(b => { const p = R(b.id) || {}, open = sh.names || p.tog; return [b.s, b.kind === 'plan' ? b.e || fromMin(b.b) : fromMin(b.b), open ? b.n : '', b.kind === 'task' ? 't' : 'p', b.id, p.tog ? 1 : 0, open && b.more ? b.more : '', open ? b.c : '']; });
     if (sh.focus && i <= 0 && i > -32) { const s = sessOn(k).flatMap(x => segsOf(x).map(g => { const [a, b] = span(g, k), ty = typeOf(x.cat); return [a, Math.max(a + 1, b), sh.names ? ty.n : '', ty.c]; })); if (s.length) foc[k] = s; }
   }
   all('resp').forEach(r => { if (r.k >= addDays(t, -7)) resp[r.on + '|' + r.k] = r.r; });
@@ -76,7 +76,9 @@ function myShare() {
 /* ---------- reading both calendars the same way ---------- */
 const myCol = () => SET().pcol || '#9fb8ff';
 // w: me | you | both
-function pairBlocks(k) { const p = Pair.p; return p && p.days[k] ? p.days[k].map(x => ({ id: x[4], kind: 'tog', w: x[5] ? 'both' : 'you', n: x[2] || (PL ? 'Zajęte' : 'Busy'), s: x[0], e: x[1], a: toMin(x[0]), b: blockEnd(x[0], x[1]), more: x[6], c: x[5] ? '#e6d68f' : Pair.col, hid: !x[2] })) : []; }
+// a name has the same colour in both calendars; without a name it is plain grey
+const pairCol = x => { const p = pcols(); return !p || !x[2] ? '#a9adba' : x[7] || p[parseInt(ttHash(x[2].toLowerCase()).slice(-6), 36) % 10]; };
+function pairBlocks(k) { const p = Pair.p; return p && p.days[k] ? p.days[k].map(x => ({ id: x[4], kind: 'tog', w: x[5] ? 'both' : 'you', n: x[2] || (PL ? 'Zajęte' : 'Busy'), s: x[0], e: x[1], a: toMin(x[0]), b: blockEnd(x[0], x[1]), more: x[6], c: pairCol(x), hid: !x[2] })) : []; }
 // something your person planned for both of you is also part of your own day, unless you said no
 const togBlocks = k => Pair.on ? pairBlocks(k).filter(b => b.w === 'both' && respOf(b.id, k) !== 'no') : [];
 const respId = (id, k) => 'resp:' + id + '|' + k, respOf = (id, k) => (R(respId(id, k)) || {}).r || '';
@@ -90,8 +92,7 @@ FORM['pair-join'] = f => { const c = f.querySelector('input').value.replace(/[^a
 ACT['pair-leave'] = () => { if (!confirm(`Stop sharing calendars with ${Pair.name}? You both stop seeing each other at once.`)) return false; Pair.leave(); return false; };
 ACT['pair-wave'] = () => { Pair.ping('wave'); return false; };
 ACT['share-t'] = el => { const s = SHARE(); setSet({ share: { ...s, [el.dataset.f]: s[el.dataset.f] ? 0 : 1 } }); };
-ACT['pair-col'] = el => { setSet({ pcol: el.dataset.v }); };
-const shareOpts = () => { const s = SHARE(), o = (f, t, h) => opt(t, h, sw(s[f], `data-act="share-t" data-f="${f}"`, t)); return o('names', 'Names of your blocks', 'Off means the other person only sees that you are busy') + o('focus', 'Your focus sessions', 'Times and types of work, not what you wrote') + o('live', 'When you are focusing right now', '') + o('tasks', 'Tasks that have a time', '') + opt('Your colour', 'This is how you look in both calendars', `<div class="swatches">${PCOLS.soft.map(c => `<button class="swc ${myCol() === c ? 'on' : ''}" style="--c:${c}" data-act="pair-col" data-v="${c}" aria-label="Colour"></button>`).join('')}</div>`); };
+const shareOpts = () => { const s = SHARE(), o = (f, t, h) => opt(t, h, sw(s[f], `data-act="share-t" data-f="${f}"`, t)); return o('names', 'Names of your blocks', 'Off means the other person only sees that you are busy') + o('focus', 'Your focus sessions', 'Times and types of work, not what you wrote') + o('live', 'When you are focusing right now', '') + o('tasks', 'Tasks that have a time', ''); };
 DRAWERS.pair = () => {
   if (Pair.on) return drHead(esc(Pair.name), DEMO ? 'A made-up person, only for the demo' : Pair.data ? `Calendar updated ${relDay(keyOf(Pair.at)).toLowerCase()} ${hm(Pair.at)}` : 'Connected. Waiting for the first times…') + `<div class="dsec"><h4>What you share</h4><p class="hint">Only times go to the other person. Journal, tasks, goals and money are never shared.</p>${shareOpts()}</div>${Pair.err ? `<p class="hint warn">${esc(tr(Pair.err))}</p>` : ''}${DEMO ? '' : '<div class="dr-foot"><button class="btn danger" data-act="pair-leave">Disconnect</button></div>'}`;
   const head = drHead('Connect two calendars', 'You both keep your own app. Only this tab is shared.');

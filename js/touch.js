@@ -27,7 +27,7 @@ ACT.sfx2 = () => { AU.set('sfx', AU.P.sfx ? 0 : 1); renderDrawer(); return false
 
 /* ---------- swipe ---------- */
 let sp = null;
-const NOSW = '.hbs,.cw,.segs,.dy-s,.gx,.tb-n,.tbk,input,textarea,select,.rng,.tlx,[data-fdial],.yh,.j-year,.tabrow';
+const NOSW = '.hbs,.cw,.segs,.dy-s,.gx,.dy-pop,input,textarea,select,.rng,.tlx,[data-fdial],.yh,.j-year,.tabrow';
 document.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' || !e.target.closest || !e.isPrimary) return; const t = e.target, row = t.closest('[data-swipe]'), sheet = t.closest('#drawer');
   if (sheet) { const s = $('.dr-in', sheet); if (innerWidth <= 760 && s && s.scrollTop <= 0 && !t.closest('input,textarea,select')) sp = { k: 'sheet', el: sheet, x: e.clientX, y: e.clientY, t: performance.now() }; return; }

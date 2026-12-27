@@ -96,7 +96,7 @@ FORM['task-add'] = f => {
   const p = parseTask(v);
   if (!p.title) { toast('Give the task a name'); return false; }
   if (!p.due && f.dataset.default) p.due = f.dataset.default === 'today' ? today() : f.dataset.default;
-  if (!p.tag && f.dataset.tag) p.tag = f.dataset.tag; if (!p.pri && +f.dataset.pri) p.pri = 1; tkImp = 0;
+  if (!p.tag && f.dataset.tag) p.tag = f.dataset.tag; 
   newTask(p);
   i.value = '';
   const box = f.nextElementSibling; if (box && box.classList.contains('qprev')) box.innerHTML = '';
@@ -133,9 +133,9 @@ ACT['task-toggle'] = el => {
   const before = { ...t };
   let nx = null;
   if (t.rep) nx = add('task', { title: t.title, notes: t.notes || '', pri: t.pri || 0, due: nextDue(t.rep, t.due), s: t.s || '', e: t.e || '', tag: t.tag || '', rep: t.rep, subs: (t.subs || []).map(s => ({ ...s, d: false })), done: false, doneAt: 0 });
-  upd(t.id, { done: true, doneAt: Date.now(), rep: '' });
+  upd(t.id, { done: true, doneAt: Date.now(), rep: '' }); const g0 = t.gid && R(t.gid) ? { ...R(t.gid) } : null; msDone(t);
   const left = tasksDueToday().length;
-  toast(nx ? `Done · back ${relDay(nx.due)}` : left ? `Done · ${plural(left, 'task')} left today` : 'Done · today is clear', () => { restore(before); if (nx) remove(nx.id); render(false); });
+  toast(nx ? `Done · back ${relDay(nx.due)}` : left ? `Done · ${plural(left, 'task')} left today` : 'Done · today is clear', () => { restore(before); if (nx) remove(nx.id); if (g0) restore(g0); render(false); });
   // let the tick be seen before the row leaves the list
   const row = !drawer && el.closest('.task');
   if (row) { row.classList.add('done', 'leaving'); setTimeout(softRender, 320); return false; }
@@ -257,80 +257,69 @@ function tagMap() {
 const tagCol = t => t ? (pcols() || PCOLS.soft)[tagMap()[t] || 0] : '#8f929d';
 ACT['tag-col'] = el => { setSet({ tagc: { ...(SET().tagc || {}), [el.dataset.t]: +el.dataset.v } }); };
 
-/* ---------- Tasks tab: five big piles and one list ----------
-   A tile on top is a place in time. Tap it to see its list, drop a task on it to move it there.
-   tkB: today | tomorrow | soon | some | done | YYYY-MM-DD (one day of the little week) */
-let tkB = 'today', tkSkip = 0, tkWhen = '', tkImp = 0;
-const TKB = [['today', 'Today', '#9fb8ff'], ['tomorrow', 'Tomorrow', '#8ee0c2'], ['soon', 'Later', '#e6d68f'], ['some', 'Someday', '#bda4f2'], ['done', 'Done', '#aab0c0']];
-const isKey = s => /^\d{4}-\d\d-\d\d$/.test(s), tkCol = b => (TKB.find(x => x[0] === b) || [0, 0, '#9fb8ff'])[2];
-const TKI = { today: '<circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7"/>', tomorrow: '<path d="M4 17h16M7 17a5 5 0 0 1 10 0M12 8.5V5M9.7 7L12 4.7 14.3 7M4.9 12.2l1.6 1M19.1 12.2l-1.6 1"/>', soon: '<rect x="4" y="5.5" width="16" height="14.5" rx="3.2"/><path d="M4 10.4h16M8.6 3.4v4M15.4 3.4v4"/>', some: '<path d="M19.6 14.4A8 8 0 1 1 9.6 4.4a6.4 6.4 0 0 0 10 10z"/>', done: '<circle cx="12" cy="12" r="8.2"/><path d="M8.4 12.3l2.5 2.5 4.8-5.2"/>' };
+/* ---------- Tasks tab: one board, nothing hidden ----------
+   By day: Today, Tomorrow, Later and Someday stand next to each other. By subject: a card
+   for every tag. Write into the column where the task belongs, drag a card to move it. */
+let tkSub = '';
+const isKey = s => /^\d{4}-\d\d-\d\d$/.test(s);
+const TKV = [['day', 'By day'], ['tag', 'By subject'], ['done', 'Done']], tkView = () => TKV.some(v => v[0] === L.tkv) ? L.tkv : 'day';
 const svgI = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-function tkGo(b) {
-  if (b === tkB) return; const l = TKB.map(x => x[0]), d = l.indexOf(b) < l.indexOf(tkB) ? -1 : 1; tkB = b; tkWhen = ''; L.tq = ''; const s = $('#tSearch'); if (s) s.value = ''; render(false);
-  if (SET().motion !== 'full' || route !== 'tasks') return; const e = $('.tb-m .list', panes.tasks.e); if (e) e.animate([{ opacity: 0, transform: `translateX(${d * 22}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.16,1,.3,1)' });
+function tkGo(v) {
+  if (v === tkView() && !L.tq) return; L.tkv = v; L.tq = ''; saveL(); const s = $('#tSearch'); if (s) s.value = ''; render(false);
+  if (SET().motion !== 'full' || route !== 'tasks') return; const e = $('.kbb', panes.tasks.e); if (e) e.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.16,1,.3,1)' });
 }
-ACT['t-b'] = el => { tkGo(el.dataset.v); return false; };
-function tkStep(d) { const l = TKB.map(x => x[0]), i = isKey(tkB) ? 2 : l.indexOf(tkB), n = l[i + d]; if (n) { snd('step', d); tkGo(n); } }
-ACT['t-other'] = () => { tkSkip++; };
-ACT['t-when'] = el => { tkWhen = tkWhen === el.dataset.v ? '' : el.dataset.v; const i = $('#qTask2'); if (i) i.focus(); };
-ACT['t-imp'] = () => { tkImp = tkImp ? 0 : 1; const i = $('#qTask2'); if (i) i.focus(); };
-CHANGE['t-whend'] = el => { if (isKey(el.value)) tkWhen = el.value; };
-ACT.ttag = el => { L.ttag = L.ttag === el.dataset.v ? '' : el.dataset.v; saveL(); };
+ACT['t-v'] = el => { tkGo(el.dataset.v); return false; };
+function tkStep(d) { const l = TKV.map(x => x[0]), n = l[l.indexOf(tkView()) + d]; if (n) { snd('step', d); tkGo(n); } }
 INPUT.tsearch = el => { L.tq = el.value; saveL(); render(false); };
 const byHour = (a, b) => (a.s || '99').localeCompare(b.s || '99') || (a.pri || 9) - (b.pri || 9) || (a.created || 0) - (b.created || 0);
+ACT['sub-show'] = el => { tkSub = tkSub === el.dataset.id ? '' : el.dataset.id; };
+// one card: what it is, and only the few things worth knowing about it. o: { tag: hide the subject, date: show the day }
 function tkRow(t, o = {}) {
-  const subs = t.subs || [], sd = subs.filter(s => s.d).length, late = isLate(t), k = today();
-  const m = [t.done && t.doneAt ? hm(t.doneAt) : late ? `<span class="tkl">was due ${relDay(t.due)}</span>` : o.date && t.due ? relDay(t.due) : '', t.tag ? `<span class="tkg">#${esc(t.tag)}</span>` : '', subs.length ? `${sd} of ${subs.length} steps` : '', t.rep ? '↻ ' + REPT[t.rep] : '', t.notes ? 'notes' : ''].filter(Boolean).join('<em>·</em>');
+  const subs = t.subs || [], sd = subs.filter(s => s.d).length, late = isLate(t), k = today(), open = tkSub === t.id && !t.done;
+  const m = [t.s ? `<b class="kt">${t.s}</b>` : '', t.done && t.doneAt && !o.day ? hm(t.doneAt) : '', late ? `<span class="kl">${relDay(t.due)}</span>` : o.date && t.due && !t.done ? `<span>${relDay(t.due)}</span>` : '', t.tag && !o.tag ? `<span class="tkg">${esc(t.tag)}</span>` : '', t.rep ? `<span title="Comes back">↻</span>` : '', t.notes ? '<span>notes</span>' : ''].filter(Boolean).join('');
   return `<div class="task tk p${t.pri || 0} ${t.done ? 'done' : ''}" style="--c:${tagCol(t.tag)}" data-act="task-open" data-id="${t.id}" ${t.done ? '' : 'data-drag="task" data-swipe="task"'}>
     <button class="chk" data-act="task-toggle" data-id="${t.id}" aria-label="${t.done ? 'Mark as not done' : 'Complete'}"></button>
-    <div class="tt"><span class="tn">${esc(t.title)}</span>${m ? `<span class="tm">${m}</span>` : ''}</div>${t.pri === 1 && !t.done ? '<i class="tki" title="Important">!</i>' : ''}${t.s ? `<b class="tkt">${t.s}</b>` : ''}
+    <div class="tt"><span class="tn">${esc(t.title)}</span>${m ? `<span class="tm">${m}</span>` : ''}${subs.length && !t.done ? `<button class="kst ${open ? 'on' : ''}" data-act="sub-show" data-id="${t.id}" aria-expanded="${open}" aria-label="Show the steps">${subs.slice(0, 12).map(s => `<i class="${s.d ? 'on' : ''}"></i>`).join('')}<small>${sd} of ${subs.length}</small></button>` : ''}
+    ${open ? `<div class="subs">${subs.map(s => `<div class="sub ${s.d ? 'done' : ''}"><button class="chk sm" data-act="sub-toggle" data-id="${t.id}" data-s="${s.id}" aria-label="Toggle step"></button><span>${esc(s.t)}</span></div>`).join('')}</div>` : ''}</div>${t.pri === 1 && !t.done ? '<i class="tki" title="Important">!</i>' : ''}
     ${t.done ? '' : `<div class="tkx"><button class="ic" data-act="focus-now" data-id="${t.id}" title="Start focusing on it" aria-label="Start focusing on it">▶</button><button class="ic" data-act="task-due" data-id="${t.id}" data-v="${t.due === k ? 'tomorrow' : 'today'}">${t.due === k ? 'Tomorrow' : 'Today'}</button></div>`}</div>`;
 }
-const tkSec = (n, l, x = '', o = {}, attrs = '') => l.length ? `<div class="grp" ${attrs}><div class="gl"><b>${n}</b>${x}</div>${l.map(t => tkRow(t, o)).join('')}</div>` : '';
+const kAdd = (id, ph, def, tag = '', quick) => `<form class="kadd" data-form="task-add" data-default="${def}" data-tag="${esc(tag)}"><button class="kp" aria-label="Add task">+</button><input id="${id}" ${quick ? 'data-quick' : ''} data-in="task-preview" placeholder="${ph}" autocomplete="off" enterkeyhint="done" aria-label="${ph}"></form><div class="qprev"></div>`;
+const kNone = (a, b) => `<div class="k0"><b>${a}</b><small>${b}</small></div>`;
 
 VIEWS.tasks = {
   html() {
-    const k = today(), k1 = addDays(k, 1), every = all('task'), q = (L.tq || '').trim().toLowerCase(), cnt = {};
-    every.forEach(t => { if (t.tag && (!t.done || t.doneAt > Date.now() - 6048e5)) cnt[t.tag] = (cnt[t.tag] || 0) + 1; });
-    const tf = cnt[L.ttag] ? L.ttag : '', ok = t => !tf || t.tag === tf, open = every.filter(t => !t.done && ok(t)), done = every.filter(t => t.done && t.doneAt && ok(t)).sort((a, b) => b.doneAt - a.doneAt);
-    const late = open.filter(isLate).sort(taskCmp), on = d => open.filter(t => t.due === d).sort(byHour), now = on(k), tom = on(k1), soon = open.filter(t => t.due > k1).sort(taskCmp), some = open.filter(t => !t.due).sort(taskCmp), dn0 = done.filter(t => keyOf(t.doneAt) === k), nT = late.length + now.length;
-    const b = q ? 'q' : tkB, num1 = { today: nT, tomorrow: tom.length, soon: soon.length, some: some.length, done: done.length }, to = { today: k, tomorrow: k1, some: '' };
-    const sub = { today: dn0.length ? `${dn0.length} of ${dn0.length + nT} done` : late.length ? `${late.length} overdue` : nT ? 'let us go' : 'all clear', tomorrow: tom[0] ? esc(tom[0].title) : 'nothing yet', soon: soon[0] ? relDay(soon[0].due) + ': ' + esc(soon[0].title) : 'nothing yet', some: some[0] ? esc(some[0].title) : 'ideas wait here', done: dn0.length ? `${dn0.length} today` : 'finished tasks' };
-    const tiles = TKB.map(([id, n, c]) => `<button class="tbt ${b === id || id === 'soon' && isKey(b) ? 'on' : ''}" style="--c:${c};--p:${id === 'today' && dn0.length + nT ? (dn0.length / (dn0.length + nT) * 100).toFixed(0) : 0}%" data-act="t-b" data-v="${id}" ${id in to ? `data-drop="task-due" data-to="${to[id]}"` : id === 'done' ? 'data-drop="task-done" data-to="1"' : 'data-drop="task-due" data-to="' + addDays(k, 7) + '"'}>${svgI(TKI[id])}<b>${num1[id]}</b><span>${n}<small>${sub[id]}</small></span></button>`).join('');
-    // the list
-    let head, meta = '', list, def = b === 'tomorrow' ? k1 : b === 'some' ? '' : isKey(b) ? b : b === 'soon' ? addDays(k, 2) : k;
-    const none = (a, c) => `<div class="tk0"><b>${a}</b><small>${c}</small></div>`;
-    if (b === 'q') { const r = every.filter(t => (t.title + ' ' + (t.notes || '') + ' #' + (t.tag || '') + ' ' + (t.subs || []).map(s => s.t).join(' ')).toLowerCase().includes(q)).sort((x, y) => !!x.done - !!y.done || taskCmp(x, y)).slice(0, 80); head = 'Search'; meta = plural(r.length, 'result'); list = r.map(t => tkRow(t, { date: 1 })).join('') || none('Nothing matches', 'Try another word.'); }
-    else if (b === 'done') { const g = {}; done.slice(0, 150).forEach(t => { const d = keyOf(t.doneAt); (g[d] = g[d] || []).push(t); }); head = 'Done'; meta = plural(done.length, 'task'); list = Object.keys(g).map(d => tkSec(relDay(d), g[d], `<small>${g[d].length}</small>`)).join('') || none('Nothing finished yet', 'Completed tasks collect here.'); }
-    else if (b === 'soon') { const g = {}; soon.forEach(t => (g[t.due] = g[t.due] || []).push(t)); head = 'Later'; meta = plural(soon.length, 'task'); list = Object.keys(g).map(d => tkSec(relDay(d) === fmtDate(d, { day: false }) ? fmtDate(d) : relDay(d), g[d], `<small>${diffDays(d) < 7 ? fmtDate(d, { day: false }) : `in ${diffDays(d)} days`}</small>`, {}, `data-drop="task-due" data-to="${d}"`)).join('') || none('Nothing further ahead', 'Tasks with a later date show up here, sorted by day.'); }
-    else if (b === 'some') { head = 'Someday'; meta = 'no date, no pressure'; list = some.map(t => tkRow(t)).join('') || none('No ideas waiting', 'Write down anything that has no date yet.'); }
-    else if (b === 'tomorrow' || isKey(b)) { const l = b === 'tomorrow' ? tom : on(b); head = b === 'tomorrow' ? 'Tomorrow' : fmtDate(b); meta = plural(l.length, 'task'); list = l.map(t => tkRow(t)).join('') || none('Nothing planned', 'Write a task above, or drop one here.'); }
-    else {
-      head = 'Today'; meta = nT ? `${nT} left` : 'all clear';
-      list = tkSec('Overdue', late, '<button class="link" data-act="late-today">Move all to today</button>') + (late.length ? tkSec('Today', now) : now.map(t => tkRow(t)).join(''));
-      if (!nT) list += none(dn0.length ? 'All done for today' : 'Nothing for today', dn0.length ? 'Enjoy it, or take something from tomorrow.' : 'Write a task above. That is all it takes.');
-      if (dn0.length) list += `<button class="more" data-act="tk-done">${L.tkDone ? 'Hide' : 'Show'} ${dn0.length} done</button>${L.tkDone ? dn0.map(t => tkRow(t)).join('') : ''}`;
+    const k = today(), k1 = addDays(k, 1), every = all('task'), q = (L.tq || '').trim().toLowerCase(), v = tkView(), open = every.filter(t => !t.done), late = open.filter(isLate).sort(taskCmp), on = d => open.filter(t => t.due === d).sort(byHour), now = on(k), dn0 = doneOn(k), nT = late.length + now.length;
+    let main;
+    if (q) {
+      const r = every.filter(t => (t.title + ' ' + (t.notes || '') + ' #' + (t.tag || '') + ' ' + (t.subs || []).map(s => s.t).join(' ')).toLowerCase().includes(q)).sort((x, y) => !!x.done - !!y.done || taskCmp(x, y)).slice(0, 90);
+      main = `<section class="card kbb kflat"><div class="ch"><h2>Search</h2><span class="meta">${plural(r.length, 'result')}</span></div><div class="list" data-scroll="k-q"><div class="kcols">${r.map(t => tkRow(t, { date: 1, day: 1 })).join('')}</div>${r.length ? '' : kNone('Nothing matches', 'Try another word.')}</div></section>`;
+    } else if (v === 'done') {
+      const done = every.filter(t => t.done && t.doneAt).sort((a, b) => b.doneAt - a.doneAt), g = {}; done.slice(0, 160).forEach(t => { const d = keyOf(t.doneAt); (g[d] = g[d] || []).push(t); });
+      main = `<section class="card kbb kflat"><div class="ch"><h2>Done</h2><span class="meta">${plural(done.length, 'task')}</span></div><div class="list" data-scroll="k-done"><div class="kcols">${Object.keys(g).map(d => `<div class="kgrp"><h4>${relDay(d)}<small>${g[d].length}</small></h4>${g[d].map(t => tkRow(t)).join('')}</div>`).join('')}</div>${done.length ? '' : kNone('Nothing finished yet', 'Completed tasks collect here.')}</div></section>`;
+    } else if (v === 'tag') {
+      const by = {}; open.forEach(t => (by[t.tag || ''] = by[t.tag || ''] || []).push(t)); const wk = {}; every.forEach(t => { if (t.done && t.doneAt > Date.now() - 6048e5) wk[t.tag || ''] = (wk[t.tag || ''] || 0) + 1; });
+      const tags = Object.keys(by).sort((a, b) => !a - !b || by[b].length - by[a].length || a.localeCompare(b));
+      main = `<div class="kbb ktag list" data-scroll="k-tag"><div class="ktags">${tags.map(g => `<section class="card kcol" style="--c:${tagCol(g)}" data-drop="task-tag" data-to="${esc(g)}"><div class="kh"><i></i><h2>${g ? esc(g) : 'Without a subject'}</h2><b>${by[g].length}</b></div>${wk[g] ? `<small class="ksub">${wk[g]} done this week</small>` : ''}${kAdd('kt' + ttHash(g), 'Add a task…', '', g)}${by[g].sort(taskCmp).map(t => tkRow(t, { tag: 1, date: 1 })).join('')}</section>`).join('')}</div>${tags.length ? '' : kNone('No open tasks', 'Add one in the view By day.')}</div>`;
+    } else {
+      const tom = on(k1), soon = open.filter(t => t.due > k1).sort((a, b) => a.due.localeCompare(b.due) || byHour(a, b)), some = open.filter(t => !t.due).sort(taskCmp), g = {}; soon.forEach(t => (g[t.due] = g[t.due] || []).push(t));
+      const col = (id, n, c, cnt, sub, add, body, to) => `<section class="card kcol k-${id}" style="--c:${c}" data-drop="task-due" data-to="${to}"><div class="kh"><h2>${n}</h2><b>${cnt || ''}</b></div><small class="ksub">${sub}</small>${add}<div class="list" data-scroll="k-${id}">${body}</div></section>`;
+      const total = dn0.length + nT, d1 = parseKey(k1);
+      main = `<div class="kbb kday">
+        ${col('today', 'Today', '#9fb8ff', nT, longDate(parseKey(k)), `<div class="kpr"><i style="width:${total ? dn0.length / total * 100 : 0}%"></i></div>` + kAdd('qTask2', 'Add for today…', k, '', 1),
+        (late.length ? `<div class="kgrp"><h4>Left from before<button class="link" data-act="late-today">Move all to today</button></h4>${late.map(t => tkRow(t)).join('')}</div>${now.length ? '<div class="kgrp"><h4>For today</h4>' : ''}` : '') + now.map(t => tkRow(t)).join('') + (late.length && now.length ? '</div>' : '')
+        + (nT ? '' : kNone(dn0.length ? 'All done for today' : 'Nothing for today', dn0.length ? 'Enjoy it, or pull something over from the right.' : 'Write a task above, or pull one over from the right.'))
+        + (dn0.length ? `<button class="more" data-act="tk-done">${L.tkDone ? 'Hide' : 'Show'} ${dn0.length} done</button>${L.tkDone ? dn0.map(t => tkRow(t)).join('') : ''}` : ''), k)}
+        ${col('tom', 'Tomorrow', '#8ee0c2', tom.length, longDate(d1), kAdd('kTom', 'Add for tomorrow…', k1), tom.map(t => tkRow(t)).join('') || kNone('Still empty', 'Pull a task here to move it to tomorrow.'), k1)}
+        ${col('soon', 'Later', '#e6d68f', soon.length, 'sorted by day', kAdd('kSoon', 'dentist fri 9:30', addDays(k, 2)), Object.keys(g).map(d => `<div class="kgrp" data-drop="task-due" data-to="${d}"><h4>${relDay(d) === fmtDate(d, { day: false }) ? fmtDate(d) : relDay(d)}<small>${diffDays(d) < 7 ? fmtDate(d, { day: false }) : `in ${diffDays(d)} days`}</small></h4>${g[d].map(t => tkRow(t)).join('')}</div>`).join('') || kNone('Nothing further ahead', 'Write a day with the task, like “fri” or “12 jan”.'), addDays(k, 2))}
+        ${col('some', 'Someday', '#bda4f2', some.length, 'no date, no pressure', kAdd('kSome', 'An idea for someday…', ''), some.map(t => tkRow(t)).join('') || kNone('No ideas waiting', 'Write down anything that has no date yet.'), '')}</div>`;
     }
-    const w = tkWhen, chosen = w === 'today' ? k : w === 'tomorrow' ? k1 : w === 'some' ? '' : isKey(w) ? w : def;
-    const wc = (v, l, d) => `<button type="button" class="tg ${chosen === d ? 'on' : ''}" data-act="t-when" data-v="${v}">${l}</button>`;
-    // right: one thing to do now
-    const nm = nowMin(), line = [...now.filter(t => t.s && toMin(t.s) <= nm + 60 && blockEnd(t.s, t.e) > nm), ...[...late, ...now.filter(t => !t.s)].filter(t => t.pri === 1), ...late.filter(t => t.pri !== 1), ...now.filter(t => !t.s && t.pri !== 1).sort(taskCmp), ...now.filter(t => t.s && toMin(t.s) > nm + 60)];
-    const nx = line.length ? line[tkSkip % line.length] : null, sp = nx ? timeOnTask(nx) : 0, subs = nx ? nx.subs || [] : [];
-    const hero = nx ? `<div class="tbh" style="--c:${tagCol(nx.tag)}"><small>Do this next</small><b data-act="task-open" data-id="${nx.id}">${esc(nx.title)}</b><span>${[nx.s ? nx.s + (nx.e ? '–' + nx.e : '') : '', nx.tag ? '#' + esc(nx.tag) : '', sp ? dur(sp) + ' spent so far' : ''].filter(Boolean).join(' · ')}</span>
-        ${subs.length ? `<div class="subs">${subs.slice(0, 4).map(s => `<div class="sub ${s.d ? 'done' : ''}"><button class="chk sm" data-act="sub-toggle" data-id="${nx.id}" data-s="${s.id}" aria-label="Toggle step"></button><span>${esc(s.t)}</span></div>`).join('')}</div>` : ''}
-        <button class="btn primary" data-act="focus-now" data-id="${nx.id}">▶&ensp;Start focusing</button><div class="tbh-b"><button class="btn" data-act="task-toggle" data-id="${nx.id}">Done</button>${line.length > 1 ? '<button class="btn" data-act="t-other">Another one</button>' : ''}</div></div>`
-      : `<div class="tbh none"><small>Do this next</small><b>${dn0.length ? 'Well done. Nothing left.' : 'Your list is empty'}</b><span>${dn0.length ? plural(dn0.length, 'task') + ' finished today' : 'Add the first task and it appears here.'}</span></div>`;
-    const wk = [...Array(7)].map((_, i) => addDays(k, i)), wv = wk.map(d => d === k ? nT : on(d).length), wm = Math.max(4, ...wv), top = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x]).slice(0, 10);
-    return `<div class="tbx"><nav class="tb-n" aria-label="When">${tiles}</nav>
-      <section class="card tb-m" style="--c:${tkCol(b)}"><div class="ch"><div class="tph"><h2>${head}</h2><span class="meta">${meta}</span></div><input class="search" id="tSearch" data-in="tsearch" placeholder="Search…" value="${esc(L.tq || '')}" autocomplete="off" aria-label="Search all tasks"></div>
-        ${b === 'done' || b === 'q' ? '' : `<form class="adder" data-form="task-add" data-default="${chosen}" data-pri="${tkImp}" data-tag="${esc(tf)}"><input id="qTask2" data-quick data-in="task-preview" placeholder="What needs to be done?" autocomplete="off" enterkeyhint="done" aria-label="New task"><button class="plus" aria-label="Add task">+</button></form><div class="qprev"></div>
-        <div class="tbw">${wc('today', 'Today', k)}${wc('tomorrow', 'Tomorrow', k1)}${wc('some', 'Someday', '')}<label class="tg ${chosen && chosen !== k && chosen !== k1 ? 'on' : ''}">${chosen && chosen !== k && chosen !== k1 ? fmtDate(chosen) : 'Pick a day'}<input type="date" data-ch="t-whend" min="${k}" aria-label="Pick a day"></label><button type="button" class="tg imp ${tkImp ? 'on' : ''}" data-act="t-imp">! Important</button></div>`}
-        <div class="list" data-scroll="tb-${b}" ${b === 'some' || b === 'today' || b === 'tomorrow' || isKey(b) ? `data-drop="task-due" data-to="${def}"` : ''}>${list}</div></section>
-      <section class="card tb-s">${hero}
-        <div class="tbk"><h4>Next seven days</h4><div>${wk.map((d, i) => { const id = i === 0 ? 'today' : i === 1 ? 'tomorrow' : d; return `<button class="${tkB === id ? 'on' : ''}" data-act="t-b" data-v="${id}" data-drop="task-due" data-to="${d}" aria-label="${fmtDate(d)}: ${plural(wv[i], 'task')}"><i><i style="height:${wv[i] / wm * 100}%"></i></i><b>${wv[i] || ''}</b><small>${DAY3[parseKey(d).getDay()]}</small></button>`; }).join('')}</div></div>
-        ${top.length ? `<div class="tbg"><h4>Show only</h4><div>${top.map(t => `<button class="${tf === t ? 'on' : tf ? 'dimd' : ''}" style="--c:${tagCol(t)}" data-act="ttag" data-v="${esc(t)}"><i></i>${esc(t)}<small>${cnt[t]}</small></button>`).join('')}</div></div>` : ''}</section></div>`;
+    const nx = [...now.filter(t => t.s && blockEnd(t.s, t.e) > nowMin() && toMin(t.s) <= nowMin() + 60), ...late.filter(t => t.pri === 1), ...now.filter(t => !t.s).sort(taskCmp), ...late][0];
+    return `<div class="kbx"><div class="ktop"><div class="segs">${TKV.map(([i, l]) => `<button class="seg ${v === i && !q ? 'on' : ''}" data-act="t-v" data-v="${i}">${l}</button>`).join('')}</div>
+      ${nx ? `<div class="knx" style="--c:${tagCol(nx.tag)}"><button data-act="task-open" data-id="${nx.id}"><small>Next</small><b>${esc(nx.title)}</b></button><button class="btn" data-act="focus-now" data-id="${nx.id}">▶&ensp;Focus</button></div>` : `<div class="knx none"><span>${dn0.length ? `${plural(dn0.length, 'task')} finished today` : 'A clear day'}</span></div>`}
+      <input class="search" id="tSearch" data-in="tsearch" placeholder="Search…" value="${esc(L.tq || '')}" autocomplete="off" aria-label="Search all tasks"></div>${main}</div>`;
   }
 };
+DROP['task-tag'] = (id, to) => { const t = R(id); if (t && (t.tag || '') !== to) dropUpd(id, { tag: to }, to ? `Moved to ${mk(to)}` : 'Subject removed'); };
 ACT['tk-done'] = () => { L.tkDone = !L.tkDone; saveL(); };
 ACT['late-today'] = () => {
   const l = openTasks().filter(isLate).map(t => ({ ...t })), k = today(); l.forEach(t => upd(t.id, { due: k }));

@@ -127,6 +127,24 @@ function yearHills(yr, byDate) {
   const defs = HMC.map((c, m) => `<linearGradient id="yb${m}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${HB(m) - 1}" y2="${HB(m) + 7}"><stop offset="0" stop-color="#101015"/><stop offset="1" stop-color="#101015" stop-opacity="0"/></linearGradient><linearGradient id="yh${m}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${HB(m) - HA}" y2="${HB(m) + 3}"><stop offset="0" stop-color="${c}" stop-opacity=".62"/><stop offset=".6" stop-color="${c}" stop-opacity=".2"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>`).join('');
   return yCache.hills = `<div class="yh-m">${lab}</div><div class="yh-p" id="yHills" data-act="yw-pick" data-h="H${esc(yCache.sig)}"><svg viewBox="0 0 100 106" preserveAspectRatio="none" role="img" aria-label="Moods of ${yr}"><defs>${defs}</defs>${h}</svg><i class="yh-x"></i></div>`;
 }
+/* the same hills, one small landscape for every month, so nothing hides anything */
+function yearMonths(yr, byDate) {
+  if (yCache.months) return yCache.months; const t = today(); let h = '';
+  for (let m = 0; m < 12; m++) {
+    const dn = daysInMonth(yr, m), mk0 = `${yr}-${pad(m + 1)}`, v = [...Array(dn)].map((_, i) => { const x = byDate[`${mk0}-${pad(i + 1)}`]; return x && x.mood != null ? x.mood : null; }), w = v.filter(x => x != null), any = w.length > 0, Y = a => 47 - (a + .7) / 4.7 * 35, cur1 = t.startsWith(mk0), last = v.reduce((a, x, i) => x != null ? i : a, -1), top = [], p = [];
+    const at = i => { let s = 0, n = 0; [[0, 3], [-1, 1], [1, 1]].forEach(([d, q]) => { const x = v[i + d]; if (x != null) { s += x * q; n += q; } }); return n ? v[i] != null ? s / n : s / n * .5 : -.55; };
+    v.forEach((x, i) => { if (cur1 && i > last) return; const X = (i + .5) / dn * 100, y = Y(at(i)); if (!i) p.push([0, y]); p.push([X, y]); if (i === dn - 1) p.push([100, y]); if (x === 4) top.push(`M${X.toFixed(2)} ${(y - 3).toFixed(2)}h.01`); });
+    const d = any && p.length > 1 ? curve(p) : '', x1 = p.length ? p[p.length - 1][0].toFixed(2) : 0, a = any ? w.reduce((s, x) => s + x, 0) / w.length : null;
+    h += `<div class="ym ${any ? '' : 'no'} ${cur1 ? 'td' : ''}" data-m="${m}" style="--c:${HMC[m]}"><header><b>${MON[m]}</b>${any ? `<small>${MOODS[Math.round(a)].toLowerCase()}</small>${moon(a / 4, 18)}` : ''}</header><div class="ym-p"><svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="ym${m}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${HMC[m]}" stop-opacity=".78"/><stop offset=".55" stop-color="${HMC[m]}" stop-opacity=".3"/><stop offset="1" stop-color="${HMC[m]}" stop-opacity=".05"/></linearGradient></defs>${[7, 14, 21, 28].map(q => `<path class="ym-w" d="M${(q / dn * 100).toFixed(2)} 5V49"/>`).join('')}<path class="ym-0" d="M0 49H100"/>${d ? `<path class="ym-o" d="M0 ${Y(2).toFixed(1)}H100"/><path fill="url(#ym${m})" d="${d}V49H0Z"/><path class="ym-l" d="${d}"/>${top.length ? `<path class="yh-s" d="${top.join('')}"/>` : ''}` : ''}</svg><i class="ym-x"></i></div></div>`;
+  }
+  return yCache.months = `<div class="yms" id="yMonths" data-act="yw-pick" data-h="M${esc(yCache.sig)}">${h}</div>`;
+}
+function ymHover(e, el) {
+  const c = e.type === 'pointerleave' ? null : e.target.closest('.ym'), yr = L.jYear || new Date().getFullYear(); let k = '', f = 0;
+  if (c) { const r = $('.ym-p', c).getBoundingClientRect(), dn = daysInMonth(yr, +c.dataset.m), d = Math.floor(clamp((e.clientX - r.left) / r.width, 0, .9999) * dn) + 1; k = `${yr}-${pad(+c.dataset.m + 1)}-${pad(d)}`; f = (d - .5) / dn * 100; if (k > today()) k = ''; }
+  if (k === ywK) return; ywK = k; el.style.cursor = k ? 'pointer' : ''; $$('.ym', el).forEach(x => { const on = !!k && x === c; x.classList.toggle('hi', on); $('.ym-x', x).style.cssText = on ? `opacity:1;left:${f}%` : ''; });
+  const by = {}; if (k) by[k] = R('day:' + k); else all('day').forEach(q => { by[q.date] = q; }); $('#yhCap').innerHTML = yhCap(yr, by, k);
+}
 const yhCap = (yr, byDate, k) => { const x = k && byDate[k]; if (k) return `${x && x.mood != null ? moon(MOON_F[x.mood], 30) : '<i></i>'}<div><b>${fmtDate(k)}${x && x.mood != null ? ' · ' + MOODS[x.mood].toLowerCase() : ''}</b><small>${x && x.line ? esc(x.line) : 'No sentence that day'}</small></div>`;
   const v = Object.values(byDate).filter(d => d.date.startsWith(yr + '-') && d.mood != null), a = v.length ? v.reduce((s, d) => s + d.mood, 0) / v.length : null, good = v.filter(d => d.mood >= 3).length;
   return a == null ? `<i></i><div><b>${yr}</b><small>No moods yet. Pick a moon and the first hill starts to grow.</small></div>` : `${moon(a / 4, 30)}<div><b>${plural(v.length, 'day')} · mostly ${MOODS[Math.round(a)].toLowerCase()}</b><small>${Math.round(good / v.length * 100)}% good or great</small></div>`; };
@@ -140,9 +158,10 @@ function yhHover(e, el) {
 
 VIEWS.journal = {
   mount(v) { const hl = $('#yHills', v); if (hl && !hl._on) { hl._on = 1; hl.addEventListener('pointermove', e => yhHover(e, hl)); hl.addEventListener('pointerleave', e => yhHover(e, hl)); }
+     const ym = $('#yMonths', v); if (ym && !ym._on) { ym._on = 1; ['pointermove', 'pointerdown', 'pointerleave'].forEach(n => ym.addEventListener(n, e => ymHover(e, ym))); }
      const s = $('#yWheel', v); if (s && !s._on) { s._on = 1; s.addEventListener('pointermove', e => ywHover(e, s)); s.addEventListener('pointerleave', e => ywHover({ clientX: 0, clientY: 0 }, s)); } },
   html() {
-    const k = L.jDay && L.jDay <= today() ? L.jDay : today(), d = DAY(k), yr = L.jYear || new Date().getFullYear(), yv = SET().yv, wheel = yv === 'wheel', rg = L.jRange || 30;
+    const k = L.jDay && L.jDay <= today() ? L.jDay : today(), d = DAY(k), yr = L.jYear || new Date().getFullYear(), yv = SET().yv, wheel = yv === 'wheel', hills = yv === 'hills' || yv === 'months', rg = L.jRange || 30;
     const days = all('day');
     const byDate = {}; days.forEach(x => { byDate[x.date] = x; });
     const sig = yr + today() + days.length + days.reduce((a, x) => Math.max(a, x.u || 0), 0);
@@ -191,9 +210,9 @@ VIEWS.journal = {
     </div>
     <div class="jcol">
       <section class="card j-year">
-        <div class="ch"><h2>Year in moods</h2><div class="daynav"><button class="ic" data-act="j-year" data-v="-1" aria-label="Previous year">‹</button><b>${yr}</b><button class="ic" data-act="j-year" data-v="1" ${yr >= new Date().getFullYear() ? 'disabled' : ''} aria-label="Next year">›</button></div></div>
-        ${yv === 'hills' ? `<div class="yh-c" id="yhCap">${yhCap(yr, byDate, ywK)}</div><div class="yh">${yearHills(yr, byDate)}</div>` : wheel ? `<div class="ywb">${yearWheel(yr, byDate)}<div class="yw-c" id="ywMid">${ywMid(yr, byDate, ywK)}</div></div>` : `<div class="ypix" data-act="open-cell" data-h="${esc(yCache.sig)}">${yCache.grid}</div>`}
-        ${yv === 'hills' ? '<div class="yh-k"><span>higher means better</span><span><i></i>a great day</span></div></section></div></div>' : `<div class="ylegend ${wheel ? 'w' : ''}">${MOODS.map((m, i) => `<span><i class="${wheel ? 'yl' + i : 'm' + i}"></i>${m}</span>`).join('')}${wheel ? '' : '<span><i class="ln"></i>line only</span>'}</div>
+        <div class="ch"><h2>Year in moods</h2>${hills ? `<div class="segs yvs">${[['hills', 'One range'], ['months', 'Month by month']].map(([v, l]) => `<button class="seg ${yv === v ? 'on' : ''}" data-act="pref" data-f="yv" data-v="${v}">${l}</button>`).join('')}</div>` : ''}<div class="daynav"><button class="ic" data-act="j-year" data-v="-1" aria-label="Previous year">‹</button><b>${yr}</b><button class="ic" data-act="j-year" data-v="1" ${yr >= new Date().getFullYear() ? 'disabled' : ''} aria-label="Next year">›</button></div></div>
+        ${hills ? `<div class="yh-c" id="yhCap">${yhCap(yr, byDate, ywK)}</div>${yv === 'months' ? yearMonths(yr, byDate) : `<div class="yh">${yearHills(yr, byDate)}</div>`}` : wheel ? `<div class="ywb">${yearWheel(yr, byDate)}<div class="yw-c" id="ywMid">${ywMid(yr, byDate, ywK)}</div></div>` : `<div class="ypix" data-act="open-cell" data-h="${esc(yCache.sig)}">${yCache.grid}</div>`}
+        ${hills ? `<div class="yh-k"><span>higher means better</span><span><i></i>a great day</span>${yv === 'months' ? '<span><u></u>an okay day</span>' : ''}</div></section></div></div>` : `<div class="ylegend ${wheel ? 'w' : ''}">${MOODS.map((m, i) => `<span><i class="${wheel ? 'yl' + i : 'm' + i}"></i>${m}</span>`).join('')}${wheel ? '' : '<span><i class="ln"></i>line only</span>'}</div>
       </section>
     </div>
     </div>`}`;

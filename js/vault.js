@@ -6,14 +6,18 @@
    ========================================================================== */
 const VKINDS = { task: 'Tasks', focus: 'Focus', plan: 'Plan', deadline: 'Deadlines', goal: 'Goals', habit: 'Habits', body: 'Body', money: 'Money', journal: 'Journal' };
 
+// you decide what the Vault talks about; the rest stays saved and only keeps quiet here
+const vOn = x => { const l = SET().vshow; return !Array.isArray(l) || l.includes(x); };
+const VSHOW = () => ['focus', 'task', 'journal', 'habit', 'goal', 'deadline', 'plan', 'body', 'money'].map(x => [x, VKINDS[x]]);
+ACT['v-opts'] = () => { L.vOpt = !L.vOpt; saveL(); };
 function dayEvents(k) {
   const ev = [], c = cur();
-  const at = (ms, kind, text, sub, cls, n) => ev.push({ t: ms, kind, text: tr(text), sub: tr(sub || ''), cls: cls || '', n });
+  const at = (ms, kind, text, sub, cls, n) => vOn(kind) && ev.push({ t: ms, kind, text: tr(text), sub: tr(sub || ''), cls: cls || '', n });
   all('task').forEach(t => {
     if (t.done && t.doneAt && keyOf(t.doneAt) === k) at(t.doneAt, 'task', 'Completed: ' + mk(t.title), t.tag ? '#' + dn(t.tag) : '', '', t.title);
     if (t.created && keyOf(t.created) === k && !String(t.id).startsWith('seed-')) at(t.created, 'task', 'Added task: ' + mk(t.title), t.due ? 'for ' + relDay(t.due).toLowerCase() : '', 'dim');
   });
-  all('sess').forEach(x => { if (keyOf(x.start) !== k) return; at(x.start, 'focus', `${typeOf(x.cat).id ? mk(typeOf(x.cat).n) : 'Focus'}${x.label ? ': ' + mk(x.label) : ''}`, `${hm(x.start)}–${hm(endOf(x))} · ${dur(x.min)}${x.note ? ' · ' + mk(x.note) : ''}`); ev[ev.length - 1].c = typeOf(x.cat).c; });
+  all('sess').forEach(x => { if (keyOf(x.start) !== k) return; at(x.start, 'focus', `${typeOf(x.cat).id ? mk(typeOf(x.cat).n) : 'Focus'}${x.label ? ': ' + mk(x.label) : ''}`, `${hm(x.start)}–${hm(endOf(x))} · ${dur(x.min)}${x.note ? ' · ' + mk(x.note) : ''}`); if (vOn('focus')) ev[ev.length - 1].c = typeOf(x.cat).c; });
   if (k <= today()) planFor(k).filter(p => !p.created || keyOf(p.created) <= k).forEach(p => {
     const d = parseKey(k); const [h, m] = p.s.split(':').map(Number); d.setHours(h, m, 0, 0);
     at(d.getTime(), 'plan', mk(p.n), `planned ${p.s}–${p.e}${p.src && ttMore(p) ? ' · ' + mk(ttMore(p)) : ''}`, 'dim');
@@ -41,21 +45,21 @@ const LAYERS = [['all', 'Everything'], ['focus', 'Focus'], ['task', 'Tasks done'
 CHANGE['v-date'] = el => { if (el.value && el.value <= today()) { L.vDay = el.value; L.vMon = monthKey(el.value); L.vFilt = 'all'; saveL(); } };
 CHANGE['v-layer'] = el => { L.vLayer = el.value; saveL(); };
 function scoreMap(layer = 'all') {
-  const m = {}, inc = (k, n = 1) => { if (k) m[k] = (m[k] || 0) + n; };
+  const m = {}, inc = (k, n = 1) => { if (k) m[k] = (m[k] || 0) + n; }; if (layer !== 'all' && !vOn(layer)) layer = 'all';
   if (layer === 'focus') { all('sess').forEach(x => inc(keyOf(x.start), x.min)); return m; }
   if (layer === 'task') { all('task').forEach(t => { if (t.done && t.doneAt) inc(keyOf(t.doneAt)); }); return m; }
   if (layer === 'habit') { all('habit').forEach(h => Object.keys(h.days || {}).forEach(k => inc(k))); return m; }
   if (layer === 'money') { all('tx').forEach(t => { if (t.kind === 'out') inc(t.date, t.amt); }); for (const k in m) m[k] = Math.sqrt(m[k]); return m; }
   if (layer === 'journal') { all('day').forEach(d => { if (d.line || d.mood != null) inc(d.date, 1 + (d.mood || 0)); }); return m; }
   if (layer === 'body') { all('wo').forEach(w => inc(w.date, 3)); all('day').forEach(d => { if (d.steps) inc(d.date, d.steps / 4000); if (d.sleepH) inc(d.date, d.sleepH / 6); }); return m; }
-  all('task').forEach(t => { if (t.done && t.doneAt) inc(keyOf(t.doneAt)); });
-  all('sess').forEach(x => inc(keyOf(x.start)));
-  all('dl').forEach(d => { if (d.done && d.doneAt) inc(keyOf(d.doneAt)); });
-  all('goal').forEach(g => { (g.ms || []).forEach(x => { if (x.d && x.at) inc(keyOf(x.at)); }); if (g.done && g.doneAt) inc(keyOf(g.doneAt)); });
-  all('habit').forEach(h => Object.keys(h.days || {}).forEach(k => inc(k)));
-  all('wo').forEach(w => inc(w.date));
-  all('tx').forEach(t => inc(t.date));
-  all('day').forEach(d => { if (d.line) inc(d.date); if (d.mood != null) inc(d.date); if (d.water || d.steps || d.sleepH) inc(d.date); });
+  if (vOn('task')) all('task').forEach(t => { if (t.done && t.doneAt) inc(keyOf(t.doneAt)); });
+  if (vOn('focus')) all('sess').forEach(x => inc(keyOf(x.start)));
+  if (vOn('deadline')) all('dl').forEach(d => { if (d.done && d.doneAt) inc(keyOf(d.doneAt)); });
+  if (vOn('goal')) all('goal').forEach(g => { (g.ms || []).forEach(x => { if (x.d && x.at) inc(keyOf(x.at)); }); if (g.done && g.doneAt) inc(keyOf(g.doneAt)); });
+  if (vOn('habit')) all('habit').forEach(h => Object.keys(h.days || {}).forEach(k => inc(k)));
+  if (vOn('body')) all('wo').forEach(w => inc(w.date));
+  if (vOn('money')) all('tx').forEach(t => inc(t.date));
+  all('day').forEach(d => { if (vOn('journal')) { if (d.line) inc(d.date); if (d.mood != null) inc(d.date); } if (vOn('body') && (d.water || d.steps || d.sleepH)) inc(d.date); });
   return m;
 }
 function firstDay() {
@@ -141,7 +145,7 @@ const vMon = () => L.vMon || monthKey(vDayNow());
 // which kinds of things happened on which day (made once per change)
 function kindMap() {
   const ix = index(); if (ix.kinds) return ix.kinds;
-  const m = ix.kinds = {}, on = (k, x) => { if (k) (m[k] = m[k] || new Set()).add(x); };
+  const m = ix.kinds = {}, on = (k, x) => { if (k && vOn(x)) (m[k] = m[k] || new Set()).add(x); };
   all('task').forEach(t => { if (t.done && t.doneAt) on(keyOf(t.doneAt), 'task'); });
   all('sess').forEach(x => on(keyOf(x.start), 'focus'));
   all('dl').forEach(d => on(d.d, 'deadline'));
@@ -165,29 +169,29 @@ function vaultTopics(k, ev) {
 function vaultDay(k) {
   const d = R('day:' + k) || {}, ev = dayEvents(k), byT = L.vBy === 'time';
   const kinds = [...new Set(ev.map(e => e.kind))], filt = byT && kinds.includes(L.vFilt) ? L.vFilt : 'all', shown = ev.filter(e => filt === 'all' || e.kind === filt);
-  const st = [d.sleepH && [dec(d.sleepH, 1) + ' h', 'sleep'], d.steps && [num(d.steps), 'steps'], d.water && [num(d.water) + ' ml', 'water'], d.energy && [ENERGY[d.energy - 1], 'energy']].filter(Boolean);
+  const vb = vOn('body'), vj = vOn('journal'), st = [vb && d.sleepH && [dec(d.sleepH, 1) + ' h', 'sleep'], vb && d.steps && [num(d.steps), 'steps'], vb && d.water && [num(d.water) + ' ml', 'water'], vj && d.energy && [ENERGY[d.energy - 1], 'energy']].filter(Boolean);
   const part = [['Morning', 0, 12], ['Afternoon', 12, 18], ['Evening', 18, 24]].map(([n, a, b]) => [n, shown.filter(e => { const h = new Date(e.t).getHours(); return h >= a && h < b; })]).filter(p => p[1].length);
-  return `<div class="vd-h">${d.mood != null ? moon(MOON_F[d.mood], 64) : `<span class="vd-nm">${parseKey(k).getDate()}</span>`}<div><h2>${relDay(k) === fmtDate(k, { day: false }) ? DAYS[parseKey(k).getDay()] : relDay(k)}</h2><span>${PL ? unmk(longDate(parseKey(k), 1)).replace(/^[^,]+, /, '') : `${MON[parseKey(k).getMonth()]} ${parseKey(k).getDate()}, ${parseKey(k).getFullYear()}`}${d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() + ' day' : ''}</span></div>
+  return `<div class="vd-h">${vj && d.mood != null ? moon(MOON_F[d.mood], 64) : `<span class="vd-nm">${parseKey(k).getDate()}</span>`}<div><h2>${relDay(k) === fmtDate(k, { day: false }) ? DAYS[parseKey(k).getDay()] : relDay(k)}</h2><span>${PL ? unmk(longDate(parseKey(k), 1)).replace(/^[^,]+, /, '') : `${MON[parseKey(k).getMonth()]} ${parseKey(k).getDate()}, ${parseKey(k).getFullYear()}`}${vj && d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() + ' day' : ''}</span></div>
       <div class="daynav"><button class="ic" data-act="v-day" data-v="-1" aria-label="Previous day">‹</button><button class="ic" data-act="v-day" data-v="1" ${k >= today() ? 'disabled' : ''} aria-label="Next day">›</button></div></div>
     <div class="list" data-scroll="vday">
-      ${d.line ? `<blockquote>${esc(d.line)}</blockquote>` : ''}
+      ${vj && d.line ? `<blockquote>${esc(d.line)}</blockquote>` : ''}
       ${st.length ? `<div class="vd-s">${st.map(([b, s]) => `<span><b>${b}</b> ${s}</span>`).join('')}</div>` : ''}
-      ${(d.tags || []).length ? `<div class="tags vd-t">${d.tags.map(t => `<button class="tg" data-act="v-tag" data-v="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
+      ${vj && (d.tags || []).length ? `<div class="tags vd-t">${d.tags.map(t => `<button class="tg" data-act="v-tag" data-v="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
       ${ev.length > 1 ? `<div class="vby"><div class="segs">${[['topic', 'By subject'], ['time', 'By time']].map(([v, l]) => `<button class="seg ${(byT ? 'time' : 'topic') === v ? 'on' : ''}" data-act="v-by" data-v="${v}">${l}</button>`).join('')}</div></div>` : ''}
       ${byT && kinds.length > 1 ? `<div class="vfilt"><button class="tg ${filt === 'all' ? 'on' : ''}" data-act="v-filt" data-v="all">All ${ev.length}</button>${kinds.map(x => `<button class="tg ${filt === x ? 'on' : ''}" data-act="v-filt" data-v="${x}">${VKINDS[x]}</button>`).join('')}</div>` : ''}
-      ${!byT ? vaultTopics(k, ev) || (d.line ? '' : empty(k > today() ? 'This day has not happened yet.' : 'Nothing was logged on this day.')) : part.map(([n, l]) => `<div class="gl"><b>${n}</b></div>${l.map(e => `<div class="te ${e.kind} ${e.cls}"><span class="tt2">${hm(e.t)}</span><i></i><div><b>${esc(e.text)}</b><small>${VKINDS[e.kind]}${e.sub ? ' · ' + esc(e.sub) : ''}</small></div></div>`).join('')}`).join('') || empty(k > today() ? 'This day has not happened yet.' : 'Nothing was logged on this day.')}
+      ${!byT ? vaultTopics(k, ev) || (vj && d.line ? '' : empty(k > today() ? 'This day has not happened yet.' : 'Nothing was logged on this day.')) : part.map(([n, l]) => `<div class="gl"><b>${n}</b></div>${l.map(e => `<div class="te ${e.kind} ${e.cls}"><span class="tt2">${hm(e.t)}</span><i></i><div><b>${esc(e.text)}</b><small>${VKINDS[e.kind]}${e.sub ? ' · ' + esc(e.sub) : ''}</small></div></div>`).join('')}`).join('') || empty(k > today() ? 'This day has not happened yet.' : 'Nothing was logged on this day.')}
     </div>`;
 }
 /* ---------- the diary: one month as a list you can read ---------- */
 function vaultDiary(mk) {
-  const [y, m] = mk.split('-').map(Number), dn = daysInMonth(y, m - 1), t = today(), sel = vDayNow(), foc = scoreMap('focus'), tsk = scoreMap('task'), hab = scoreMap('habit'), km = kindMap(), sp = {}, wo = {};
-  all('tx').forEach(x => { if (x.kind === 'out' && x.date.startsWith(mk)) sp[x.date] = (sp[x.date] || 0) + x.amt; }); all('wo').forEach(w => { if (w.date.startsWith(mk)) wo[w.date] = w; });
+  const [y, m] = mk.split('-').map(Number), dn = daysInMonth(y, m - 1), t = today(), sel = vDayNow(), foc = scoreMap('focus'), tsk = scoreMap('task'), hab = scoreMap('habit'), km = kindMap(), sp = {}, wo = {}, vj = vOn('journal');
+  if (vOn('money')) all('tx').forEach(x => { if (x.kind === 'out' && x.date.startsWith(mk)) sp[x.date] = (sp[x.date] || 0) + x.amt; }); if (vOn('body')) all('wo').forEach(w => { if (w.date.startsWith(mk)) wo[w.date] = w; });
   let h = '', quiet = []; const flush = () => { if (!quiet.length) return; const a = quiet[quiet.length - 1], b = quiet[0]; h += `<button class="vq" data-act="v-pick" data-k="${b}">${quiet.length === 1 ? `${fmtDate(b, { day: false })} · a quiet day` : `${+a.slice(8)}–${fmtDate(b, { day: false })} · ${quiet.length} quiet days`}</button>`; quiet = []; };
   for (let i = dn; i >= 1; i--) {
     const k = `${mk}-${pad(i)}`; if (k > t) continue; const x = R('day:' + k) || {}, ks = km[k];
     if (!ks && k !== sel && k !== t) { quiet.push(k); continue; } flush();
-    const chip = (z, s) => `<span class="k-${z}"><i></i>${s}</span>`, c = [foc[k] && chip('focus', dur(foc[k])), tsk[k] && chip('task', plural(tsk[k], 'task')), ks && ks.has('goal') && chip('goal', 'goal step'), hab[k] && chip('habit', plural(hab[k], 'habit')), wo[k] && chip('body', wo[k].kind), sp[k] && chip('money', `${dec(sp[k], 0)} ${mkc()}`), ks && ks.has('deadline') && chip('deadline', 'deadline')].filter(Boolean);
-    h += `<button class="vdy ${k === sel ? 'sel' : ''} ${k === t ? 'td' : ''}" data-act="v-pick" data-k="${k}"><span class="vdy-d"><b>${i}</b><small>${DAY3[parseKey(k).getDay()]}</small></span>${x.mood != null ? moon(MOON_F[x.mood], 30) : '<i class="vdy-n"></i>'}<span class="vdy-t">${x.line ? `<b>${esc(x.line)}</b>` : `<b class="q">${k === t ? 'Today is still being written' : 'No sentence that day'}</b>`}${c.length ? `<span class="vdy-c">${c.join('')}</span>` : ''}</span></button>`;
+    const chip = (z, s) => `<span class="k-${z}"><i></i>${s}</span>`, c = [vOn('focus') && foc[k] && chip('focus', dur(foc[k])), vOn('task') && tsk[k] && chip('task', plural(tsk[k], 'task')), ks && ks.has('goal') && chip('goal', 'goal step'), vOn('habit') && hab[k] && chip('habit', plural(hab[k], 'habit')), wo[k] && chip('body', wo[k].kind), sp[k] && chip('money', `${dec(sp[k], 0)} ${mkc()}`), ks && ks.has('deadline') && chip('deadline', 'deadline')].filter(Boolean);
+    h += `<button class="vdy ${k === sel ? 'sel' : ''} ${k === t ? 'td' : ''}" data-act="v-pick" data-k="${k}"><span class="vdy-d"><b>${i}</b><small>${DAY3[parseKey(k).getDay()]}</small></span>${!vj ? '' : x.mood != null ? moon(MOON_F[x.mood], 30) : '<i class="vdy-n"></i>'}<span class="vdy-t">${!vj ? c.length ? '' : '<b class="q">A quiet day</b>' : x.line ? `<b>${esc(x.line)}</b>` : `<b class="q">${k === t ? 'Today is still being written' : 'No sentence that day'}</b>`}${c.length ? `<span class="vdy-c">${c.join('')}</span>` : ''}</span></button>`;
   }
   flush(); return `<div class="list vdl" data-scroll="vdl-${mk}">${h || empty('Nothing was logged in this month.')}</div>`;
 }
@@ -196,7 +200,7 @@ const mkc = () => mk(cur());
 function memories(k) {
   const km = kindMap(), pm = n => { const d = parseKey(k), m = new Date(d.getFullYear(), d.getMonth() - n, 1, 12); return dkey(new Date(m.getFullYear(), m.getMonth(), Math.min(d.getDate(), daysInMonth(m.getFullYear(), m.getMonth())), 12)); };
   const l = [['A week earlier', addDays(k, -7)], ['A month earlier', pm(1)], ['Three months earlier', pm(3)], ['Six months earlier', pm(6)], ['A year earlier', pm(12)]].filter(x => km[x[1]]).slice(-2);
-  return `<div class="vmem">${l.map(([n, d]) => { const x = R('day:' + d) || {}; return `<button data-act="v-pick" data-k="${d}">${x.mood != null ? moon(MOON_F[x.mood], 22) : '<i class="vmd"></i>'}<span><b>${n}</b><small>${x.line ? esc(x.line) : gCount(d)}</small></span></button>`; }).join('')}<button class="vrnd" data-act="v-random">Surprise me</button></div>`;
+  return `<div class="vmem">${l.map(([n, d]) => { const x = R('day:' + d) || {}; return `<button data-act="v-pick" data-k="${d}">${vOn('journal') && x.mood != null ? moon(MOON_F[x.mood], 22) : '<i class="vmd"></i>'}<span><b>${n}</b><small>${vOn('journal') && x.line ? esc(x.line) : gCount(d)}</small></span></button>`; }).join('')}<button class="vrnd" data-act="v-random">Surprise me</button></div>`;
 }
 const heatOf = (v, [lo, hi]) => v ? .06 + .66 * Math.pow(clamp((v - lo) / Math.max(.5, hi - lo), 0, 1), 1.25) : 0;
 const topOf = SM => { const v = Object.values(SM).sort((a, b) => a - b); return v.length ? [v.length > 20 ? v[Math.floor(v.length * .06)] : 0, v[Math.floor(v.length * .95)]] : [0, 1]; };
@@ -205,7 +209,7 @@ function vaultMonth(mk) {
   let h = '<div class="vm-h">' + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<span>${x}</span>`).join('') + `</div><div class="vm" style="--r:${rows}">`;
   for (let i = 0; i < rows * 7; i++) {
     const k = addDays(s0, i), x = R('day:' + k) || {}, fut = k > t, ks = km[k] ? [...km[k]] : [];
-    h += `<button class="vc2 ${k.slice(0, 7) === mk ? '' : 'out'} ${fut ? 'fut' : ''} ${k === t ? 'td' : ''} ${k === sel ? 'sel' : ''}" style="--a:${fut ? 0 : heatOf(SM[k], mx).toFixed(2)}" data-act="v-pick" data-k="${k}" ${k === sel ? 'aria-current="date"' : ''} aria-label="${fmtDate(k)}, ${fut ? 'upcoming' : gCount2(ks)}"><b>${+k.slice(8)}</b>${x.mood != null ? moon(MOON_F[x.mood], 20) : ''}${x.line ? `<em>${esc(x.line)}</em>` : ''}<span class="vk">${ks.slice(0, 7).map(z => `<i class="k-${z}"></i>`).join('')}</span></button>`;
+    h += `<button class="vc2 ${k.slice(0, 7) === mk ? '' : 'out'} ${fut ? 'fut' : ''} ${k === t ? 'td' : ''} ${k === sel ? 'sel' : ''}" style="--a:${fut ? 0 : heatOf(SM[k], mx).toFixed(2)}" data-act="v-pick" data-k="${k}" ${k === sel ? 'aria-current="date"' : ''} aria-label="${fmtDate(k)}, ${fut ? 'upcoming' : gCount2(ks)}"><b>${+k.slice(8)}</b>${vOn('journal') && x.mood != null ? moon(MOON_F[x.mood], 20) : ''}${vOn('journal') && x.line ? `<em>${esc(x.line)}</em>` : ''}<span class="vk">${ks.slice(0, 7).map(z => `<i class="k-${z}"></i>`).join('')}</span></button>`;
   }
   return h + '</div>';
 }
@@ -242,7 +246,7 @@ function searchAll(q) {
   all('dl').forEach(d => { if (hit(d.n) || hit(d.notes)) out.push({ k: d.d, kind: 'deadline', text: d.n, sub: d.done ? 'done' : 'due' }); });
   all('wo').forEach(w => { if (hit(w.kind) || hit(w.note)) out.push({ k: w.date, kind: 'body', text: `${w.kind} · ${dur(w.min)}`, sub: w.note || '' }); });
   all('plan').forEach(p => { if (hit(p.n)) out.push({ k: p.date, kind: 'plan', text: p.n, sub: `${p.s}–${p.e} · ${REP[p.rep || 'once'].toLowerCase()}` }); });
-  return out.sort((a, b) => b.k.localeCompare(a.k)).slice(0, 150);
+  return out.filter(x => vOn(x.kind)).sort((a, b) => b.k.localeCompare(a.k)).slice(0, 150);
 }
 ACT['v-filt'] = el => { L.vFilt = el.dataset.v; saveL(); };
 ACT['v-day'] = el => { const v = el.dataset.v, k = v === 'today' ? today() : addDays(vDayNow(), +v); if (k > today()) return false; L.vDay = k; L.vMon = monthKey(k); L.vFilt = 'all'; saveL(); };
@@ -261,12 +265,12 @@ VIEWS.vault = {
       main = `<div class="list" data-scroll="vres">${Object.keys(by).map(a => `<div class="gl"><b>${MON[+a.slice(5) - 1]} ${a.slice(0, 4)}</b></div>${by[a].map(r => `<button class="vr ${r.k === k ? 'sel' : ''}" data-act="v-pick" data-k="${r.k}"><span class="vr-d"><b>${+r.k.slice(8)}</b>${DAY3[parseKey(r.k).getDay()]}</span><i class="k-${r.kind}"></i><span class="vr-t"><b>${mark(r.text)}</b><small>${VKINDS[r.kind]}${r.sub ? ' · ' + esc(tr(r.sub)) : ''}</small></span></button>`).join('')}`).join('') || empty('Nothing found. Try a shorter word.')}</div>`;
     } else {
       head = `<div class="mnv">${view === 'galaxy' ? `<h2>${plural(diffDays(today(), firstDay()) + 1, 'day')}</h2>` : `<button class="ic" data-act="v-step" data-v="-1" aria-label="Earlier">‹</button><h2>${view === 'year' ? y : MON[m - 1] + ' ' + y}</h2><button class="ic" data-act="v-step" data-v="1" ${(view === 'year' ? String(y) >= nowM.slice(0, 4) : mk >= nowM) ? 'disabled' : ''} aria-label="Later">›</button>${k !== today() || mk !== nowM ? '<button class="ic" data-act="v-step" data-v="0">Today</button>' : ''}`}</div>
-        <div class="daynav">${view === 'diary' ? '' : `<select class="tsel" data-ch="v-layer" aria-label="What the brightness shows" title="What the brightness shows">${LAYERS.map(([i, l]) => `<option value="${i}" ${(L.vLayer || 'all') === i ? 'selected' : ''}>${l}</option>`).join('')}</select>`}<div class="segs">${[['diary', 'Diary'], ['month', 'Month'], ['year', 'Year'], ['galaxy', 'Galaxy']].map(([v, l]) => `<button class="seg ${view === v ? 'on' : ''}" data-act="v-view" data-v="${v}">${l}</button>`).join('')}</div></div>`;
+        <div class="daynav">${view === 'diary' ? '' : `<select class="tsel" data-ch="v-layer" aria-label="What the brightness shows" title="What the brightness shows">${LAYERS.filter(([i]) => i === 'all' || vOn(i)).map(([i, l]) => `<option value="${i}" ${(L.vLayer || 'all') === i ? 'selected' : ''}>${l}</option>`).join('')}</select>`}<div class="segs">${[['diary', 'Diary'], ['month', 'Month'], ['year', 'Year'], ['galaxy', 'Galaxy']].map(([v, l]) => `<button class="seg ${view === v ? 'on' : ''}" data-act="v-view" data-v="${v}">${l}</button>`).join('')}</div></div>`;
       main = view === 'galaxy' ? '<div class="gx"><canvas id="galaxy"></canvas><div class="gtip" id="gtip"></div></div>' : view === 'year' ? vaultYear(y) : view === 'month' ? vaultMonth(mk) : vaultDiary(mk);
-      if (view === 'year' || view === 'month') main += `<div class="vleg"><span class="vlh">quiet <i style="--a:.08"></i><i style="--a:.25"></i><i style="--a:.45"></i><i style="--a:.7"></i> full</span>${view === 'month' ? ['task', 'focus', 'habit', 'journal', 'body', 'money', 'deadline', 'goal'].map(z => `<span><i class="k-${z}"></i>${VKINDS[z]}</span>`).join('') : ''}</div>`;
+      if (view === 'year' || view === 'month') main += `<div class="vleg"><span class="vlh">quiet <i style="--a:.08"></i><i style="--a:.25"></i><i style="--a:.45"></i><i style="--a:.7"></i> full</span>${view === 'month' ? ['task', 'focus', 'habit', 'journal', 'body', 'money', 'deadline', 'goal'].filter(vOn).map(z => `<span><i class="k-${z}"></i>${VKINDS[z]}</span>`).join('') : ''}</div>`;
     }
     return `<div class="vp">
-      <section class="card vp-s"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="vSearch" data-quick data-in="v-search" value="${esc(L.vq || '')}" placeholder="Find anything you ever wrote down: a task, a sentence, a purchase, a session…" autocomplete="off" aria-label="Search everything">${q ? '<button class="ic" data-act="v-clear">Clear</button>' : ''}<label class="vp-d">Go to <input type="date" data-ch="v-date" value="${k}" max="${today()}" aria-label="Go to date"></label></section>
+      <section class="card vp-s"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="vSearch" data-quick data-in="v-search" value="${esc(L.vq || '')}" placeholder="Find anything you ever wrote down: a task, a sentence, a purchase, a session…" autocomplete="off" aria-label="Search everything">${q ? '<button class="ic" data-act="v-clear">Clear</button>' : ''}<button class="ic vop ${L.vOpt ? 'on' : ''}" data-act="v-opts" aria-expanded="${!!L.vOpt}">What to show</button><label class="vp-d">Go to <input type="date" data-ch="v-date" value="${k}" max="${today()}" aria-label="Go to date"></label>${L.vOpt ? `<div class="vopts">${chips('vshow', VSHOW())}<small>What you turn off stays saved. The Vault only leaves it out.</small></div>` : ''}</section>
       <section class="card vp-m"><div class="ch">${head}</div>${main}</section>
       <section class="card vp-r">${vaultDay(k)}${memories(k)}${k <= today() && isVis('journal') ? `<button class="btn" data-act="j-edit" data-k="${k}">${R('day:' + k) ? 'Edit this day in the journal' : 'Write something about this day'}</button>` : ''}</section>
     </div>`;
@@ -281,7 +285,7 @@ VIEWS.vault = {
       if (!s) { tip.classList.remove('on'); cv.style.cursor = ''; return; }
       cv.style.cursor = 'pointer';
       const d = R('day:' + s.k);
-      tip.innerHTML = `<b>${fmtDate(s.k, { year: true })}</b><span>${gCount(s.k)}${d && d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() : ''}</span>${d && d.line ? `<em>${PL ? '„' : '“'}${esc(d.line.slice(0, 90))}”</em>` : ''}`;
+      tip.innerHTML = `<b>${fmtDate(s.k, { year: true })}</b><span>${gCount(s.k)}${d && vOn('journal') && d.mood != null ? ' · ' + MOODS[d.mood].toLowerCase() : ''}</span>${d && vOn('journal') && d.line ? `<em>${PL ? '„' : '“'}${esc(d.line.slice(0, 90))}”</em>` : ''}`;
       tip.style.left = (s.x - gal.W / 2) * gz.s + gal.W / 2 + gz.x + 'px'; tip.style.top = (s.y - gal.H / 2) * gz.s + gal.H / 2 + gz.y + 'px'; tip.classList.add('on');
     });
     cv.addEventListener('mouseleave', () => tip.classList.remove('on'));

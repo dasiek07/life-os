@@ -82,11 +82,11 @@ document.addEventListener('wheel', e => {
   if (el === document.activeElement && el.matches('input[type=number]')) { e.preventDefault(); if ((d = notch(e))) { d < 0 ? el.stepUp() : el.stepDown(); el.dispatchEvent(new Event('input', { bubbles: true })); snd('step', -d); } return; }
   if (innerWidth <= 1100 || drawer || tour || qb) return;
   if (q('.tabs')) { e.preventDefault(); if ((d = notch(e))) tabStep(d); return; }
-  const card = q('#view .card,#view .tb-n'); if (!card) return;
+  const card = q('#view .card,#view .ktop'); if (!card) return;
   if (q('.gx')) { e.preventDefault(); galZoom(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0016))); return; }
   if (scrolls(el)) return;
   const segs = q('.segs'); if (segs) { e.preventDefault(); if ((d = notch(e))) { const l = [...segs.children], n = l[l.findIndex(b => b.classList.contains('on')) + d]; if (n) n.click(); } return; }
-  if (q('.tb-n')) { e.preventDefault(); if ((d = notch(e))) tkStep(d); return; }
+  if (q('.ktop')) { e.preventDefault(); if ((d = notch(e))) tkStep(d); return; }
   if (route === 'today' && q('.h-orbit')) { e.preventDefault(); if ((d = notch(e))) ringWalk(d); return; }
   if (!stepBtn(card, 1) && !stepBtn(card, -1)) return; e.preventDefault();
   if ((d = notch(e))) { const b = stepBtn(card, d); if (b && !b.disabled) b.click(); }

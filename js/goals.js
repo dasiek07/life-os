@@ -1,11 +1,21 @@
 'use strict';
 /* ==========================================================================
    GOALS + HABITS
-   goal:  { n, cat, due, why, p(0-100 manual), ms[{id,t,d,at}], done, doneAt }
+   goal:  { n, cat, from, due, why, by(ms|time|num|hand), p(0-100 by hand), cur, tot, unit,
+            ms[{id,t,d,at,due}], done, doneAt }
    habit: { n, target(1-7 per week), days{ 'YYYY-MM-DD': at(ms) }, order }
    ========================================================================== */
 const GCATS = ['Study', 'Health', 'Skills', 'Career', 'Money', 'Personal', 'Projects'];
-const goalP = g => { const ms = g.ms || []; return ms.length ? Math.round(ms.filter(m => m.d).length / ms.length * 100) : clamp(g.p || 0, 0, 100); };
+// what the percentage follows: steps, the time between two dates, a number, or your own hand
+const goalBy = g => g.by || ((g.ms || []).length ? 'ms' : g.from && g.due ? 'time' : 'hand');
+const goalFrom = g => g.from || keyOf(g.created || Date.now());
+// share of the time between two days that is over; the last day counts whole
+const timeP = (a, b, now = Date.now()) => { const x = +parseKey(a).setHours(0, 0, 0, 0), y = +parseKey(addDays(b, 1)).setHours(0, 0, 0, 0); return y > x ? clamp((now - x) / (y - x) * 100, 0, 100) : 100; };
+const goalP = g => { const ms = g.ms || [], by = goalBy(g); return by === 'time' ? g.due ? Math.floor(timeP(goalFrom(g), g.due)) : 0 : by === 'num' ? g.tot > 0 ? Math.floor(clamp((+g.cur || 0) / g.tot * 100, 0, 100)) : 0 : by === 'ms' ? ms.length ? Math.round(ms.filter(m => m.d).length / ms.length * 100) : 0 : clamp(g.p || 0, 0, 100); };
+// where the calendar says you should be, for goals that do not follow the time themselves
+function goalPace(g) { if (!g.due || goalBy(g) === 'time' || g.done) return null; const a = goalFrom(g), n = diffDays(g.due, a); if (n < 7) return null; const e = timeP(a, g.due), d = Math.round((goalP(g) - e) / 100 * n); return { e, d, t: Math.abs(d) <= Math.max(2, n * .05) ? 'on pace' : d > 0 ? `${plural(d, 'day')} ahead` : `${plural(-d, 'day')} behind` }; }
+const GSORT = { date: ['Nearest date', () => 0], prog: ['Most progress', (a, b) => goalP(b) - goalP(a)], low: ['Least progress', (a, b) => goalP(a) - goalP(b)], area: ['By area', (a, b) => String(a.cat).localeCompare(b.cat)], name: ['By name', (a, b) => a.n.localeCompare(b.n)] };
+CHANGE['goal-sort'] = el => { L.gSort = el.value; saveL(); };
 const activeGoals = () => all('goal').filter(g => !g.done).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.created || 0) - (b.created || 0));
 const habits = () => all('habit').sort((a, b) => (a.order || 0) - (b.order || 0) || (a.created || 0) - (b.created || 0));
 
@@ -63,8 +73,25 @@ FORM['goal-add'] = f => {
 };
 INPUT['goal-name'] = el => later('gn' + el.dataset.id, () => { const v = el.value.trim(); if (v) upd(el.dataset.id, { n: v }); });
 INPUT['goal-why'] = el => later('gw' + el.dataset.id, () => upd(el.dataset.id, { why: el.value }));
-INPUT['goal-p'] = el => { const o = $('#gpOut'); if (o) o.textContent = el.value + '%'; later('gp' + el.dataset.id, () => upd(el.dataset.id, { p: +el.value })); };
-CHANGE['goal-f'] = el => { upd(el.dataset.id, { [el.dataset.f]: el.value }); };
+INPUT['goal-p'] = el => { const o = $('#gpOut'); if (o) o.textContent = el.value + '%'; el.style.setProperty('--v', el.value + '%'); later('gp' + el.dataset.id, () => upd(el.dataset.id, { p: +el.value })); };
+CHANGE['goal-f'] = el => {
+  const g = R(el.dataset.id), f = el.dataset.f, x = { [f]: el.value }; if (!g) return false; const from = f === 'from' ? el.value : g.from, due = f === 'due' ? el.value : g.due;
+  if ((f === 'from' || f === 'due') && from && due && due < from) { toast('The end has to be after the start'); return; }
+  // two dates mean: count the time, unless you already chose something else
+  if ((f === 'from' || f === 'due') && from && due && !g.by) { x.by = 'time'; toast('The percentage now follows the time'); }
+  upd(g.id, x);
+};
+ACT['goal-by'] = el => { const g = R(el.dataset.id), v = el.dataset.v; if (!g) return false; const x = { by: v }; if (v === 'time' && !g.from) x.from = goalFrom(g); if (v === 'hand') x.p = goalP(g); if (v === 'num' && !g.tot) { x.tot = 10; x.cur = 0; } upd(g.id, x); };
+CHANGE['goal-num'] = el => { const v = parseFloat(String(el.value).replace(',', '.')); if (!(v >= 0)) return; upd(el.dataset.id, { [el.dataset.f]: v }); };
+INPUT['goal-unit'] = el => later('gu' + el.dataset.id, () => upd(el.dataset.id, { unit: el.value.trim().slice(0, 20) }));
+ACT['goal-add1'] = el => { const g = R(el.dataset.id); if (!g) return false; const cur = Math.max(0, Math.round(((+g.cur || 0) + +el.dataset.v * (g.tot >= 500 ? Math.pow(10, Math.floor(Math.log10(g.tot)) - 1) : 1)) * 100) / 100); upd(g.id, { cur }); if (g.tot > 0 && cur >= g.tot && (+g.cur || 0) < g.tot) toast('That is 100%. Mark the goal as achieved?'); };
+INPUT['ms-name'] = el => later('mn' + el.dataset.m, () => { const g = R(el.dataset.id), v = el.value.trim(); if (g && v) upd(g.id, { ms: g.ms.map(m => m.id === el.dataset.m ? { ...m, t: v } : m) }); });
+CHANGE['ms-due'] = el => { const g = R(el.dataset.id); if (g) upd(g.id, { ms: g.ms.map(m => m.id === el.dataset.m ? { ...m, due: el.value } : m) }); };
+ACT['ms-up'] = el => { const g = R(el.dataset.id), l = [...(g && g.ms || [])], i = l.findIndex(m => m.id === el.dataset.m); if (i < 1) return false; [l[i], l[i - 1]] = [l[i - 1], l[i]]; upd(g.id, { ms: l }); };
+// a step can become a task for today; finishing that task finishes the step
+const msTask = (g, m) => openTasks().find(t => t.gid === g.id && t.mid === m.id);
+ACT['ms-task'] = el => { const g = R(el.dataset.id), m = g && (g.ms || []).find(x => x.id === el.dataset.m); if (!m) return false; const t = msTask(g, m); if (t) { openDrawer('task', t.id); return false; } const r = add('task', { title: m.t, notes: '', pri: 0, due: today(), s: '', e: '', tag: '', subs: [], done: false, doneAt: 0, gid: g.id, mid: m.id }); toast('Added to your tasks for today', () => { remove(r.id); render(false); }); };
+function msDone(t) { const g = t.gid && R(t.gid); if (g && (g.ms || []).some(m => m.id === t.mid && !m.d)) upd(g.id, { ms: g.ms.map(m => m.id === t.mid ? { ...m, d: true, at: Date.now() } : m) }); }
 FORM['ms-add'] = f => {
   const g = R(f.dataset.id), i = f.querySelector('input'), v = i.value.trim(); if (!g || !v) return false;
   upd(g.id, { ms: [...(g.ms || []), { id: uid(), t: v, d: false, at: 0 }] }); i.value = '';
@@ -85,19 +112,22 @@ ACT['goal-del'] = el => { const r = remove(el.dataset.id); closeDrawer(); if (r)
 ACT['goals-achieved'] = () => { L.gAch = !L.gAch; saveL(); };
 DRAWERS.goal = id => {
   const g = R(id); if (!g) return null;
-  const ms = g.ms || [], p = goalP(g);
-  return drHead(g.done ? 'Achieved goal' : 'Goal', g.done ? `Achieved ${fmtDate(keyOf(g.doneAt))}` : `Started ${fmtDate(keyOf(g.created || Date.now()))}`) + `
-  <div class="g-hero" style="--c:${areaCol(g.cat)}">${ring(p, 84, 7, p + '%')}<div><label class="fl">Goal<input id="dGoal" data-in="goal-name" data-id="${g.id}" value="${esc(g.n)}" autocomplete="off"></label></div></div>
+  const ms = g.ms || [], p = goalP(g), by = goalBy(g), pc = goalPace(g);
+  return drHead(g.done ? 'Achieved goal' : 'Goal', g.done ? `Achieved ${fmtDate(keyOf(g.doneAt))}` : `Started ${fmtDate(goalFrom(g))}`) + `
+  <div class="g-hero" style="--c:${areaCol(g.cat)}">${ring(p, 84, 7, p + '%')}<div><label class="fl">Goal<input id="dGoal" data-in="goal-name" data-id="${g.id}" value="${esc(g.n)}" autocomplete="off"></label><label class="fl">Area<select data-ch="goal-f" data-f="cat" data-id="${g.id}">${GCATS.map(c => `<option ${g.cat === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div></div>
   <div class="frow">
-    <label class="fl">Area<select data-ch="goal-f" data-f="cat" data-id="${g.id}">${GCATS.map(c => `<option ${g.cat === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-    <label class="fl">Target date<input type="date" data-ch="goal-f" data-f="due" data-id="${g.id}" value="${g.due || ''}"></label>
+    <label class="fl">Start<input type="date" data-ch="goal-f" data-f="from" data-id="${g.id}" value="${g.from || ''}"></label>
+    <label class="fl">End<input type="date" data-ch="goal-f" data-f="due" data-id="${g.id}" value="${g.due || ''}"></label>
   </div>
+  <div class="gby"><h4>The percentage follows</h4><div class="segs">${[['time', 'Time'], ['ms', 'Steps'], ['num', 'A number'], ['hand', 'My hand']].map(([v, l]) => `<button class="seg ${by === v ? 'on' : ''}" data-act="goal-by" data-id="${g.id}" data-v="${v}">${l}</button>`).join('')}</div>
+    ${by === 'time' ? g.due ? `<div class="gtime"><i style="width:${p}%"></i></div><p class="hint">${gDays(g)}</p>` : '<p class="hint">Choose an end date above and it starts counting.</p>'
+    : by === 'num' ? `<div class="frow gnum"><label class="fl">Now<input type="number" min="0" step="any" data-ch="goal-num" data-f="cur" data-id="${g.id}" value="${+g.cur || 0}"></label><label class="fl">Of<input type="number" min="1" step="any" data-ch="goal-num" data-f="tot" data-id="${g.id}" value="${+g.tot || 0}"></label><label class="fl">What<input data-in="goal-unit" id="dUnit" data-id="${g.id}" value="${esc(g.unit || '')}" placeholder="books, km…" autocomplete="off"></label></div>`
+    : by === 'hand' ? `<label class="fl">Progress <b id="gpOut">${p}%</b><input type="range" class="rng" style="--v:${p}%" min="0" max="100" step="5" value="${p}" data-in="goal-p" data-id="${g.id}"></label>` : `<p class="hint">${ms.length ? `${ms.filter(m => m.d).length} of ${ms.length} steps are done` : 'Add the first step below.'}</p>`}${pc ? `<p class="hint">By the calendar you are ${pc.t}.</p>` : ''}</div>
   <label class="fl">Why it matters<textarea data-in="goal-why" data-id="${g.id}" rows="2" placeholder="The reason you will remember on a hard day">${esc(g.why || '')}</textarea></label>
-  <div class="fl">Milestones <small>${ms.length ? `${ms.filter(m => m.d).length} of ${ms.length} — progress follows them` : 'add steps, or set progress by hand'}</small>
-    <div class="subs">${ms.map(m => `<div class="sub ${m.d ? 'done' : ''}"><button class="chk sm" data-act="ms-toggle" data-id="${g.id}" data-m="${m.id}" aria-label="Toggle milestone"></button><span>${esc(m.t)}${m.d && m.at ? `<small>${fmtDate(keyOf(m.at), { day: false })}</small>` : ''}</span><button class="x" data-act="ms-del" data-id="${g.id}" data-m="${m.id}" aria-label="Remove milestone">×</button></div>`).join('')}</div>
-    <form class="adder" data-form="ms-add" data-id="${g.id}"><input id="dMs" placeholder="Add a milestone…" autocomplete="off"><button class="plus" aria-label="Add milestone">+</button></form>
+  <div class="fl gms">Steps <small>${ms.length ? `${ms.filter(m => m.d).length} of ${ms.length}` : 'the small things that take you there'}</small>
+    <div class="subs">${ms.map(m => `<div class="sub ${m.d ? 'done' : ''}"><button class="chk sm" data-act="ms-toggle" data-id="${g.id}" data-m="${m.id}" aria-label="Toggle milestone"></button><input class="msn" id="ms${m.id}" data-in="ms-name" data-id="${g.id}" data-m="${m.id}" value="${esc(m.t)}" autocomplete="off" aria-label="Step">${m.d ? `<small>${m.at ? fmtDate(keyOf(m.at), { day: false }) : ''}</small>` : `<label class="msd ${m.due ? 'set' : ''}">${m.due ? fmtDate(m.due, { day: false }) : 'date'}<input type="date" data-ch="ms-due" data-id="${g.id}" data-m="${m.id}" value="${m.due || ''}" aria-label="Date of this step"></label><button class="ic" data-act="ms-task" data-id="${g.id}" data-m="${m.id}" title="Make it a task for today">${msTask(g, m) ? 'task ✓' : '→ task'}</button>`}${ms.length > 1 ? `<button class="x" data-act="ms-up" data-id="${g.id}" data-m="${m.id}" aria-label="Move up">↑</button>` : ''}<button class="x" data-act="ms-del" data-id="${g.id}" data-m="${m.id}" aria-label="Remove milestone">×</button></div>`).join('')}</div>
+    <form class="adder" data-form="ms-add" data-id="${g.id}"><input id="dMs" placeholder="Add a step…" autocomplete="off"><button class="plus" aria-label="Add milestone">+</button></form>
   </div>
-  ${ms.length ? '' : `<label class="fl">Progress <b id="gpOut">${p}%</b><input type="range" min="0" max="100" step="5" value="${p}" data-in="goal-p" data-id="${g.id}"></label>`}
   <div class="dr-foot">
     <button class="btn primary" data-act="goal-done" data-id="${g.id}">${g.done ? 'Reopen goal' : 'Mark as achieved'}</button>
     <button class="btn danger" data-act="goal-del" data-id="${g.id}">Delete</button>
@@ -112,22 +142,27 @@ const habCol = h => { const i = habits().findIndex(x => x.id === h.id); return h
 const GICO = { Study: '<path d="M3.5 9L12 5l8.5 4L12 13z"/><path d="M7 11v4.4c2.8 2 7.200 2 10 0V11M20.500 9v5"/>', Health: '<path d="M12 19.500S4.500 15 4.500 9.700A3.900 3.900 0 0 1 12 8a3.900 3.900 0 0 1 7.500 1.700c0 5.300-7.500 9.800-7.500 9.800z"/>', Skills: '<path d="M12 4l2.300 5 5.400.600-4 3.700 1.100 5.300L12 16l-4.800 2.600 1.100-5.300-4-3.700 5.400-.6z"/>', Career: '<rect x="4" y="8" width="16" height="11" rx="2.500"/><path d="M9 8V5.500h6V8M4 12.500h16"/>', Money: '<circle cx="12" cy="12" r="8"/><path d="M14.800 9.200c-.6-1-1.600-1.400-2.800-1.400-1.600 0-2.700.8-2.700 2 0 2.900 5.600 1.300 5.600 4.300 0 1.300-1.200 2.100-2.900 2.100-1.300 0-2.400-.5-3-1.500M12 6.200v11.600"/>', Personal: '<circle cx="12" cy="8.500" r="3.700"/><path d="M4.800 19.500c.8-3.600 3.700-5.500 7.200-5.500s6.400 1.900 7.200 5.500"/>', Projects: '<path d="M14.500 5.500a4.500 4.500 0 0 0-5.700 5.700L4 16v4h4l4.800-4.800a4.500 4.500 0 0 0 5.700-5.700l-2.800 2.800-2.700-.6-.6-2.700z"/>' };
 // the hill: one smooth line from the bottom left to the flag
 const trailY = t => 88 - 62 * Math.pow(t, 1.12) + Math.sin(t * 8.2) * 6 * (1 - t * .55), trailX = t => 16 + 272 * t;
+const gNum = v => Number.isInteger(+v || 0) ? num(+v || 0) : dec(+v, 1);
+const gDays = g => { const a = goalFrom(g), n = diffDays(g.due, a) + 1, i = clamp(diffDays(today(), a) + 1, 0, n); return today() < a ? `Starts in ${plural(diffDays(a), 'day')}` : `Day ${i} of ${n}`; };
 function trail(g) {
   const ms = g.ms || [], n = ms.length, p = goalP(g) / 100, pts = (a, b) => { let s = ''; for (let i = 0; i <= 44; i++) { const t = a + (b - a) * i / 44; s += `${i ? 'L' : 'M'}${trailX(t).toFixed(1)} ${trailY(t).toFixed(1)}`; } return s; };
-  const at = i => (i + 1) / n, x1 = trailX(1), y1 = trailY(1), big = n > 9 ? 4.5 : 6.5, cur = ms.findIndex(m => !m.d);
+  const by = goalBy(g), pc = goalPace(g), at = i => by === 'time' && ms[i].due ? clamp(timeP(goalFrom(g), ms[i].due, +parseKey(ms[i].due)) / 100, .03, 1) : (i + 1) / n, x1 = trailX(1), y1 = trailY(1), big = n > 9 ? 4.5 : 6.5, cur = ms.findIndex(m => !m.d);
   return `<svg class="trail" viewBox="0 0 320 104" aria-hidden="true"><path class="tr-h" d="${pts(0, 1)}L${trailX(1).toFixed(1)} 104L16 104Z"/><path class="tr-b" d="${pts(0, 1)}"/>${p > 0 ? `<path class="tr-p" d="${pts(0, p)}"/>` : ''}
     <path class="tr-f ${p >= 1 ? 'on' : ''}" d="M${x1} ${y1}v-22l15 5.500-15 5.500"/>${ms.map((m, i) => { const x = trailX(at(i)).toFixed(1), y = trailY(at(i)).toFixed(1); return `<g class="tr-s ${m.d ? 'on' : ''} ${i === cur ? 'cur' : ''}" data-act="ms-toggle" data-id="${g.id}" data-m="${m.id}" data-tip="${esc(m.t)}"><circle class="hit" cx="${x}" cy="${y}" r="${n > 9 ? 11 : 15}"/><circle cx="${x}" cy="${y}" r="${big}"/></g>`; }).join('')}
-    ${n ? '' : `<circle class="tr-w" cx="${trailX(p).toFixed(1)}" cy="${trailY(p).toFixed(1)}" r="7"/>`}</svg>`;
+    ${pc ? `<path class="tr-g" d="M${trailX(pc.e / 100).toFixed(1)} ${(trailY(pc.e / 100) - 9).toFixed(1)}v18"/>` : ''}${n && by === 'ms' ? '' : `<circle class="tr-w" cx="${trailX(p).toFixed(1)}" cy="${trailY(p).toFixed(1)}" r="7"/>`}</svg>`;
 }
 ACT['goal-step'] = el => { const g = R(el.dataset.id); if (!g) return false; const p = clamp((g.p || 0) + +el.dataset.v, 0, 100); upd(g.id, { p }); if (p === 100) toast('That is 100%. Mark the goal as achieved?'); };
 function goalCard(g) {
   const p = goalP(g), ms = g.ms || [], next = ms.find(m => !m.d), x = g.due ? diffDays(g.due) : null;
+  const by = goalBy(g), pc = goalPace(g), unit = g.unit ? ' ' + esc(g.unit) : '';
   const due = x == null ? '' : x < 0 ? `${plural(-x, 'day')} over` : x === 0 ? 'due today' : `${plural(x, 'day')} left`;
   return `<article class="gc" style="--c:${areaCol(g.cat)}" data-act="goal-open" data-id="${g.id}">
-    <header><span class="gc-i">${svgI(GICO[g.cat] || GICO.Skills)}</span><div><b>${esc(g.n)}</b><small>${esc(g.cat || '')}${due ? ` · <em class="${x < 0 ? 'over' : ''}">${due}</em>` : ''}</small></div><strong>${p}<i>%</i></strong></header>
+    <header><span class="gc-i">${svgI(GICO[g.cat] || GICO.Skills)}</span><div><b>${esc(g.n)}</b><small>${esc(g.cat || '')}${due ? ` · <em class="${x < 0 ? 'over' : ''}">${due}</em>` : ''}${pc ? ` · <em>${pc.t}</em>` : ''}</small></div><strong>${p}<i>%</i></strong></header>
     ${trail(g)}
-    ${next ? `<button class="gc-n" data-act="ms-toggle" data-id="${g.id}" data-m="${next.id}"><i></i><span><small>Next step</small>${esc(next.t)}</span></button>`
-      : ms.length || p >= 100 ? `<button class="gc-n fin" data-act="goal-done" data-id="${g.id}"><i></i><span><small>Every step is done</small>Mark as achieved</span></button>`
+    ${by === 'num' ? `<div class="gc-m"><button class="btn" data-act="goal-add1" data-id="${g.id}" data-v="-1" aria-label="Less progress">−</button><span><b>${gNum(g.cur)}</b> of ${gNum(g.tot)}${unit}</span><button class="btn" data-act="goal-add1" data-id="${g.id}" data-v="1" aria-label="More progress">+</button></div>` : ''}
+    ${by === 'num' && p < 100 ? '' : next ? `<div class="gc-w"><button class="gc-n" data-act="ms-toggle" data-id="${g.id}" data-m="${next.id}"><i></i><span><small>Next step${next.due ? ` · ${relDay(next.due)}` : ''}</small>${esc(next.t)}</span></button><button class="gc-t" data-act="ms-task" data-id="${g.id}" data-m="${next.id}" data-tip="${msTask(g, next) ? 'Already in your tasks' : 'Make it a task for today'}" aria-label="Make it a task for today">${svgI(msTask(g, next) ? '<path d="M6 12.500l4 4L18 8"/>' : '<path d="M5 12h13M13 6.500l5.500 5.500-5.500 5.500"/>')}</button></div>`
+      : by === 'time' && p < 100 ? `<div class="gc-m t"><span>${gDays(g)}</span><span>until ${fmtDate(g.due, { day: false })}</span></div>`
+      : ms.length || p >= 100 ? `<button class="gc-n fin" data-act="goal-done" data-id="${g.id}"><i></i><span><small>${by === 'time' ? 'The time is up' : 'Every step is done'}</small>Mark as achieved</span></button>`
       : `<div class="gc-m"><button class="btn" data-act="goal-step" data-id="${g.id}" data-v="-10" aria-label="Less progress">−</button><span>Move it by hand</span><button class="btn" data-act="goal-step" data-id="${g.id}" data-v="10" aria-label="More progress">+</button></div>`}
   </article>`;
 }
@@ -143,12 +178,12 @@ function habitHeat(h) {
 ACT['habit-col'] = el => { upd(el.dataset.id, { c: el.dataset.v }); };
 VIEWS.goals = {
   html() {
-    const gs = activeGoals(), ach = all('goal').filter(g => g.done).sort((a, b) => b.doneAt - a.doneAt), hs = habits(), k = today(), d7 = [...Array(7)].map((_, i) => addDays(k, i - 6)), n = hs.filter(h => h.days && h.days[k]).length;
+    const so = GSORT[L.gSort] ? L.gSort : 'date', gs = activeGoals().sort(GSORT[so][1]), ach = all('goal').filter(g => g.done).sort((a, b) => b.doneAt - a.doneAt), hs = habits(), k = today(), d7 = [...Array(7)].map((_, i) => addDays(k, i - 6)), n = hs.filter(h => h.days && h.days[k]).length;
     const wkDone = hs.reduce((a, h) => a + Math.min(h.target || 7, habitWeek(h)), 0), wkGoal = hs.reduce((a, h) => a + (h.target || 7), 0);
     return `<div class="gp">
       <section class="card gp-t"><div class="ch"><h2>Habits today</h2><span class="meta">${hs.length ? n === hs.length ? 'every one done' : `${n} of ${hs.length} done` : ''}</span></div>
         <div class="hbs">${hs.map(h => habitBtn(h, k)).join('') || empty('Add a habit on the right. It becomes a button here.')}</div></section>
-      <section class="card gp-g g-goals"><div class="ch"><h2>Goals</h2><span class="meta">${gs.length} active${ach.length ? ` · ${ach.length} achieved` : ''}</span></div>
+      <section class="card gp-g g-goals"><div class="ch"><h2>Goals</h2><span class="meta">${gs.length} active${ach.length ? ` · ${ach.length} achieved` : ''}</span>${gs.length > 1 ? `<select class="tsel gso" data-ch="goal-sort" aria-label="Order of the goals">${Object.keys(GSORT).map(x => `<option value="${x}" ${x === so ? 'selected' : ''}>${GSORT[x][0]}</option>`).join('')}</select>` : ''}</div>
         <div class="list" data-scroll="gp-g"><div class="gcs">${gs.map(goalCard).join('')}</div>${gs.length ? '' : `<div class="tk0"><b>What do you want to reach?</b><small>Write it below. Then add a few small steps, and the trail draws itself.</small></div>`}
           ${ach.length ? `<button class="more" data-act="goals-achieved">${L.gAch ? 'Hide' : 'Show'} achieved (${ach.length})</button>${L.gAch ? `<div class="ach">${ach.map(g => `<button class="achip" data-act="goal-open" data-id="${g.id}" style="--c:${areaCol(g.cat)}">${esc(g.n)} <small>${fmtDate(keyOf(g.doneAt), { day: false })}</small></button>`).join('')}</div>` : ''}` : ''}</div>
         <form class="adder" data-form="goal-add"><input id="inGoal" data-quick placeholder="A new goal…" autocomplete="off" aria-label="New goal"><select aria-label="Area">${GCATS.map(c => `<option>${c}</option>`).join('')}</select><button class="plus" aria-label="Add goal">+</button></form></section>
