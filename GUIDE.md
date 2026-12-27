@@ -46,7 +46,7 @@ Only needed if you ever create a *new* account from Life OS (the confirmation em
 Without this step the app works as before; only connecting two people and notifications while the app is closed stay off.
 
 1. Supabase → **Edge Functions** → *Deploy a new function* → *Via Editor* → name **`lifeos-push`** → paste `supabase/functions/lifeos-push/index.ts` → **Deploy**.
-   Then open its *Details* and turn **Verify JWT** off (the function checks its own secret).
+   Leave *Verify JWT* as it is.
 2. **SQL Editor** → *New query* → paste the whole file `supabase/together.sql` → **Run**.
 3. The other person opens the website and creates an own account in **Settings → Account & sync**.
 4. You: **Calendar → Connect someone → Make a code**. The other person: **Calendar → Connect someone**, types the code. Done.

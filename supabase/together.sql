@@ -189,13 +189,18 @@ revoke all on table public.lifeos_push_config from anon, authenticated;
 insert into public.lifeos_push_config (id, cron_secret)
   values (1, replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')) on conflict (id) do nothing;
 
+-- the sending function (and only it, apart from you) works with these three tables
+grant select, update on table public.lifeos_push_config to service_role;
+grant select, update, delete on table public.lifeos_due to service_role;
+grant select, delete on table public.lifeos_devices to service_role;
+
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 select cron.unschedule(jobid) from cron.job where jobname = 'lifeos-push';
 select cron.schedule('lifeos-push', '* * * * *', $$
   select net.http_post(
     url := 'https://rymgdbonnfrzlsyfdsgb.supabase.co/functions/v1/lifeos-push',
-    headers := jsonb_build_object('Content-Type', 'application/json',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'apikey', 'sb_publishable_qhCnlZ-73yDz5fT8tFaHwQ_cef_Gg_h', -- the public key of the app
                                   'x-lifeos-cron', (select cron_secret from public.lifeos_push_config where id = 1)),
     body := '{}'::jsonb)
   where exists (select 1 from public.lifeos_due where not sent and fire_at <= now());

@@ -1,6 +1,6 @@
 // Life OS – sends push notifications while the app is closed.
 // Supabase → Edge Functions → Deploy a new function → Via Editor → name: lifeos-push → paste → Deploy.
-// Turn "Verify JWT" OFF for this function: the schedule in the database proves itself with its own secret.
+// "Verify JWT" can stay ON: the app and the schedule send the public key, and the schedule also proves itself with its own secret.
 // The keys make themselves on the first run and stay in the database, out of reach of every user.
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
