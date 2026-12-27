@@ -5,7 +5,7 @@ $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $dist = Join-Path $root 'dist'
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path (Join-Path $dist 'js') | Out-Null
-$files = 'index.html', 'styles.css', 'config.js', 'manifest.webmanifest', 'sw.js', 'icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'lifeos.ico'
+$files = 'index.html', 'styles.css', 'config.js', 'manifest.webmanifest', 'manifest-tablet.webmanifest', 'sw.js', 'icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'lifeos.ico'
 foreach ($f in $files) { Copy-Item (Join-Path $root $f) (Join-Path $dist $f) }
 Copy-Item (Join-Path $root 'js/*.js') (Join-Path $dist 'js')
 # new cache version -> phones and computers fetch the fresh files

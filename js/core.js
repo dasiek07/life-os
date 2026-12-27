@@ -97,7 +97,7 @@ const DEF_SET = {
   theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', bgp: 100, motion: 'full', intro: 1,
   accx: '#9fd8ff', bfont: 'inter', dens: 'normal', tabst: 'pill', head: 'full', trans: 'rise', stars: 100, bgs: 100, shoot: 1,
   fade: 0, react: 4, mine: [], tagc: {},
-  moodc: 'moon', yv: 'hills', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', ringk: 'soft', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1,
+  moodc: 'moon', yv: 'hills', cwh: 'auto', fs: 'tab', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', ringk: 'soft', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1,
   home: ['tasks', 'dl', 'focus'], tiles: ['tasks', 'focus', 'next', 'due'],
   ftypes: [{ id: 'study', n: 'Study' }, { id: 'code', n: 'Coding' }, { id: 'build', n: 'Project' }, { id: 'read', n: 'Reading' }, { id: 'admin', n: 'Admin' }, { id: 'other', n: 'Other' }],
   ftint: 'quiet', focusGoal: 120, lens: [25, 50, 90], breakMin: 5, autoBreak: 0, sound: 1,
@@ -105,7 +105,7 @@ const DEF_SET = {
   jtags: ['study', 'work', 'sport', 'friends', 'family', 'rest', 'creative', 'outside', 'sick', 'travel', 'love', 'stress'],
 };
 // the demo keeps your tabs and look, everything else in it is made up
-const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'fade', 'react', 'mine', 'tagc', 'moodc', 'yv', 'vshow', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck'];
+const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'fade', 'react', 'mine', 'tagc', 'moodc', 'yv', 'cwh', 'fs', 'vshow', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck'];
 const OLD_TABS = '[["today",1],["tasks",1],["focus",1],["money",1],["journal",1],["vault",1],["goals",0],["body",0]]';
 function demoLook() { try { const r = JSON.parse(localStorage.getItem(KEY)).recs.settings || {}, f = {}; LOOK.forEach(k => { if (r[k] != null) f[k] = r[k]; }); S.recs.settings = { ...f, id: 'settings', type: 'set', u: 1 }; } catch (e) {} }
 if (DEMO) demoLook();

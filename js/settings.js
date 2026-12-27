@@ -101,6 +101,9 @@ const SEC = {
     ${opt('Animations', 'Calm keeps only short fades', pick('motion', [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']]))}
     ${opt('Changing tabs', '', pick('trans', [['rise', 'Rise'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['fade', 'Fade'], ['none', 'Instant']]))}
     ${opt('Start animation', 'Click or press a key to skip it', `<button class="pill" data-act="intro-play">Play</button>${pick('intro', [[1, 'Full'], [3, 'Record'], [2, 'Short'], [0, 'Off']])}`)}
+    <div class="sth">Tablet</div>
+    ${opt('Week as a half circle', 'The week circle in the Calendar, with every day beside it. The phone keeps its own layout', pick('cwh', [['auto', 'On tablets'], ['on', 'Also on the computer'], ['off', 'Never']]))}
+    ${opt('Hide the system strip on top', 'Android only, from your first tap in the app', pick('fs', [['tab', 'On tablets'], ['on', 'Also on the phone'], ['off', 'Never']]))}
     <button class="link" data-act="look-reset">Back to the original look</button>`,
   sound: () => { const s = k => sw(AU.P[k], `data-act="au-t" data-f="${k}"`, k), r = (k, l) => `<input class="rng" type="range" min="0" max="100" value="${AU.P[k]}" style="--v:${AU.P[k]}%" data-in="au" data-f="${k}" aria-label="${l}">`; return `<h3>Sound &amp; language</h3>
     ${opt('Language', '', `<div class="segs"><button class="seg ${PL ? '' : 'on'}" data-act="lang" data-v="en">English</button><button class="seg ${PL ? 'on' : ''}" data-act="lang" data-v="pl">Polski</button></div>`)}

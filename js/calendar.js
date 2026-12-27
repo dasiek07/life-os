@@ -58,6 +58,7 @@ function calCenter() {
     const i = hoverEv.lastIndexOf('@'), id = i < 0 ? hoverEv : hoverEv.slice(0, i), k = i < 0 ? k0 : hoverEv.slice(i + 1), b = calBlocks(k).find(x => x.id === id), f = b ? null : calFoc(k).find(x => x.ev === id), d = v === 'rings' ? DAY3[parseKey(k).getDay()] + ' ' : '';
     if (b) return [`${d}${b.s} – ${b.e}${b.w ? ' · ' + whoN(b.w) : b.more ? ' · ' + b.more : ''}`, b.n]; if (f) return [`${d}${fromMin(f.a)} – ${fromMin(f.b)} · ${dur(f.b - f.a)}${f.w === 'you' ? ' · ' + Pair.name : ''}`, f.n];
   }
+  if (v === 'rings' && calHalf()) { const d = cvDayOf(), n = dyMin(calBlocks(d)), f = calFoc(d).reduce((a, x) => a + x.b - x.a, 0); return [n ? dur(n) + ' planned' : 'Nothing planned', f ? dur(f) + ' focused' : '']; }
   if (v === 'rings') { let n = 0, f = 0; const ws = weekStart(k0); for (let i = 0; i < 7; i++) { n += dyMin(calBlocks(addDays(ws, i))); f += freeSum(addDays(ws, i)); } return [dur(n) + ' planned', f ? `${tr(Pair.on ? 'Free together' : 'Free')}: ${dur(f)}` : '']; }
   const l = calBlocks(k0); if (k0 === today()) return centerText(k0, l);
   const f = freeSum(k0); return [l.length ? dur(dyMin(l)) + ' planned' : 'Nothing planned', f ? `${tr(Pair.on ? 'Free together' : 'Free')}: ${dur(f)}` : l.length ? plural(l.length, 'block') : ''];
@@ -83,23 +84,25 @@ function calWeekRing(k) {
   ro = 0; const ws = weekStart(k), t = today(), nm = nowMin(), ks = [...Array(7)].map((_, i) => addDays(ws, i)), bl = ks.map(d => calBlocks(d)), lo = Math.min(360, ...bl.flat().map(b => Math.floor(b.a / 60) * 60));
   // minute m of day i, as a place on a ring of 1440
   const f = (i, m) => (i + .022 + .956 * clamp((m - lo) / (1440 - lo), 0, 1)) / 7 * 1440, lane = (b, [r0, r1]) => { const h = (r1 - r0 - (b.of - 1) * 1.5) / b.of, z = r1 - b.ln * (h + 1.5); return [z - h, z]; };
-  let s = hxDefs(bl.flat().concat(ks.flatMap(d => calFoc(d)))), grp = ['', ''];
-  const room = innerWidth <= 940 ? 9 : Math.max(3, Math.floor(((calPx || 420) / 4 - 34) / 20));
+  const half = calHalf(); let s = hxDefs(bl.flat().concat(ks.flatMap(d => calFoc(d)))), grp = ['', ''];
+  const room = half ? 99 : innerWidth <= 940 ? 9 : Math.max(3, Math.floor(((calPx || 420) / 4 - 34) / 20));
   ks.forEach((d, i) => {
     const l = bl[i], isT = d === t, dt = parseKey(d), a = ang(f(i, (lo + 1440) / 2)), [x, y] = pt(104, a);
-    s += `<path class="cwz ${isT ? 'td' : ''}" data-act="c-pick" data-k="${d}" d="${sector(84, 194, f(i, lo), f(i, 1440))}"/><path class="ctk" stroke-width="${WP[1] - WP[0]}" d="${arc((WP[0] + WP[1]) / 2, f(i, lo), f(i, 1440))}"/><path class="ctk" stroke-width="${WF[1] - WF[0]}" d="${arc((WF[0] + WF[1]) / 2, f(i, lo), f(i, 1440))}"/>`;
+    s += `<path class="cwz ${isT ? 'td' : ''}" data-act="${half ? 'c-roll' : 'c-pick'}" data-v="${i}" data-k="${d}" d="${sector(84, 194, f(i, lo), f(i, 1440))}"/><path class="ctk" stroke-width="${WP[1] - WP[0]}" d="${arc((WP[0] + WP[1]) / 2, f(i, lo), f(i, 1440))}"/><path class="ctk" stroke-width="${WF[1] - WF[0]}" d="${arc((WF[0] + WF[1]) / 2, f(i, lo), f(i, 1440))}"/>`;
     if (isT && nm > lo) s += `<path class="gone" d="${arc((WP[0] + WP[1]) / 2, f(i, lo), f(i, nm))}" stroke-width="${WP[1] - WP[0]}"/>`;
     for (let h = Math.ceil(lo / 180) * 3; h <= 24; h += 3) { const q = ang(f(i, h * 60)), mj = h === 12 || h === 18, [x1, y1] = pt(mj ? 188 : 190.5, q), [x2, y2] = pt(194, q); s += `<line class="tick ${mj ? 'h' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; }
     l.forEach(b => { const r = lane(b, WP), z = f(i, Math.max(b.b, b.a + 20)); s += `<path class="ev ${evState(b, d, nm)} ${b.kind === 'task' ? 'tk' : ''} ${hoverEv === b.id + '@' + d ? 'hi' : ''}" ${cAttr(b, d, 1)} style="--c:${b.c}${hxFill(b)}" d="${sector(...r, f(i, b.a), z)}"/>${hxHalf(b, ...r, f(i, b.a), z)}`; });
     calFoc(d).forEach(x => { s += `<path class="fs ${hoverEv === x.ev + '@' + d ? 'hi' : ''}" ${x.id ? `data-act="sess-open" data-id="${x.id}" data-s="${x.i}"` : 'data-act="noop"'} data-ev="${x.ev}@${d}" style="--c:${x.c}${hxFill(x)}" d="${sector(...lane(x, WF), f(i, x.a), f(i, Math.max(x.b, x.a + 20)))}"/>`; });
-    s += `<g class="cwn ${isT ? 'td' : ''}"><text x="${x.toFixed(1)}" y="${(y - 6).toFixed(1)}">${DAY3[dt.getDay()]}</text><text class="n" x="${x.toFixed(1)}" y="${(y + 8).toFixed(1)}">${dt.getDate()}</text></g>`;
+    if (!half) s += `<g class="cwn ${isT ? 'td' : ''}"><text x="${x.toFixed(1)}" y="${(y - 6).toFixed(1)}">${DAY3[dt.getDay()]}</text><text class="n" x="${x.toFixed(1)}" y="${(y + 8).toFixed(1)}">${dt.getDate()}</text></g>`;
     if (isT && nm >= lo) { const q = ang(f(i, nm)), [hx, hy] = pt(WF[0] - 3, q), [gx, gy] = pt(195, q); s += `<line class="hand" x1="${hx.toFixed(1)}" y1="${hy.toFixed(1)}" x2="${gx.toFixed(1)}" y2="${gy.toFixed(1)}"/><circle class="nowdot" cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="4"/>`; }
+    if (half) return;
     // the day beside the ring: Monday to Thursday on the right, Friday to Sunday on the left going up
     const left = i > 3, n = left ? 3 : 4, j = left ? 6 - i : i, y0 = j * 400 / n + 6, y1 = (j + 1) * 400 / n - 8, [px, py] = pt(196, a), ly = clamp(py, y0 + 8, y1 - 8), show = calCut(l, room + (left ? 1 : 0));
     s += `<path class="lead" style="--c:${isT ? '#fff' : '#7d808c'}" d="M${px.toFixed(1)} ${py.toFixed(1)}L${left ? -9 : 409} ${ly.toFixed(1)}"/>`;
     const g = `<div class="cwg ${isT ? 'td' : ''} ${d < t ? 'old' : ''}" style="--o:${i}"><button class="cwg-h" data-act="c-pick" data-k="${d}"><b>${DAY3[dt.getDay()]} ${dt.getDate()}</b><small>${l.length ? dur(dyMin(l)) : 'free'}</small></button>${show.map(b => `<button class="cwl ${hoverEv === b.id + '@' + d ? 'hi' : ''}" ${cAttr(b, d, 1)} ${cTip(b)} style="--c:${b.c}"><i class="${wCls(b)}"></i><time>${b.s}</time><span>${esc(b.n)}</span></button>`).join('')}${show.length < l.length ? `<button class="cwl more2" data-act="c-pick" data-k="${d}">+${l.length - show.length} more</button>` : ''}</div>`;
     if (left) grp[1] = g + grp[1]; else grp[0] += g;
   });
+  if (half) return calHalfHtml(ks, bl, s);
   const [t1, t2] = calCenter();
   return `<div class="cl-b cwk"><div class="cwc l">${grp[1]}</div><div class="dial-wrap"><i class="oring o1"></i><svg class="dial" viewBox="0 0 400 400">${s}</svg><div class="dial-center"><div class="dc-label" id="clLab">${esc(tr(t1))}</div><div class="dc-sub" id="clSub">${esc(tr(t2))}</div></div></div><div class="cwc r">${grp[0]}</div></div>`;
 }
@@ -158,11 +161,14 @@ VIEWS.calendar = {
         <div class="cl-f">${Pair.on ? `<div class="cwho">${[['both', 'Both', ''], ['me', 'Only me', 'w-me'], ['you', esc(Pair.name), 'w-you']].map(([i, l, c]) => `<button class="${cWho() === i ? 'on' : ''}" data-act="c-who" data-v="${i}">${c ? `<i class="${c}"></i>` : ''}${l}</button>`).join('')}<span><i class="w-both"></i>Together</span></div>` : ''}<button class="btn" data-act="plan-new" data-k="${k}">+ New block</button></div></section>${wide ? '' : calSide(k)}</div>`;
   },
   mount(v, sw) {
+    // turned the tablet or changed the window: the other layout takes over
+    if (cView() === 'rings' && !!$('.cwv', v) !== calHalf()) patch(v, VIEWS.calendar.html());
     const g = $('.cl', v); if (!g) return;
     if (!g._on) { g._on = 1; g.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const t = e.target.closest('[data-ev]'); setHover(t ? t.dataset.ev : null); }); g.addEventListener('pointerleave', () => setHover(null)); }
     // names and rows are laid out by the real size, so draw once more when it changes
     const w = $('.dial-wrap', v), c1 = $('.cmd', v), g1 = $('.cw-g', v), px = w ? Math.round(w.offsetWidth) : 0, mh = c1 ? c1.offsetHeight : 0, wh = g1 ? g1.offsetHeight : 0; let again = 0;
     if (px && Math.abs(px - calPx) > 6) { calPx = px; again = 1; } if (mh && Math.abs(mh - calMh) > 4) { calMh = mh; again = 1; } if (wh && Math.abs(wh - calWh) > 10) { calWh = wh; again = 1; } if (again) patch(v, VIEWS.calendar.html());
+    cvMount(v);
     const c = $('.cw', v), on = c && ($(`.cw-d[data-cday="${cDay()}"]`, c)); if (on && c.scrollWidth > c.clientWidth + 4 && (sw || c._k !== cDay())) { c._k = cDay(); c.scrollLeft = on.offsetLeft - (c.clientWidth - on.offsetWidth) / 2; }
   }
 };
