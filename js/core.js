@@ -93,7 +93,7 @@ function gc(s) { const lim = Date.now() - 120 * 864e5; for (const k in s.recs) {
 /* settings + day records */
 const DEF_SET = {
   name: '', waterGoal: 2000, sleepGoal: 8, stepsGoal: 8000, currency: 'PLN', opening: 0,
-  tabs: [['today', 1], ['days', 1], ['tasks', 1], ['focus', 1], ['goals', 1], ['journal', 1], ['vault', 1], ['money', 0], ['body', 0]], start: 'last', demoBtn: 1,
+  tabs: [['today', 1], ['days', 1], ['calendar', 1], ['tasks', 1], ['focus', 1], ['goals', 1], ['journal', 1], ['vault', 1], ['money', 0], ['body', 0]], start: 'last', demoBtn: 1,
   theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', bgp: 100, motion: 'full', intro: 1,
   accx: '#9fd8ff', bfont: 'inter', dens: 'normal', tabst: 'pill', head: 'full', trans: 'rise', stars: 100, bgs: 100, shoot: 1,
   fade: 0, react: 4, mine: [], tagc: {},
@@ -116,8 +116,8 @@ function setDay(k, f) { put({ ...DAY(k), ...f, id: 'day:' + k, type: 'day', date
 
 /* ---------- registries ---------- */
 const VIEWS = {}, DRAWERS = {}, ACT = {}, FORM = {}, INPUT = {}, CHANGE = {}, DROP = {};
-const TABN = { today: 'Today', days: 'Days', tasks: 'Tasks', focus: 'Focus', goals: 'Goals', body: 'Body', money: 'Money', journal: 'Journal', vault: 'Vault' };
-const TABD = { today: 'your day at a glance', days: 'the ring of any day, past or future', tasks: 'everything to do', focus: 'what you did, from when to when', goals: 'goals and habits', body: 'water, sleep, steps, workouts', money: 'spending and budget', journal: 'mood and one line a day', vault: 'every day you lived, searchable' };
+const TABN = { today: 'Today', days: 'Days', calendar: 'Calendar', tasks: 'Tasks', focus: 'Focus', goals: 'Goals', body: 'Body', money: 'Money', journal: 'Journal', vault: 'Vault' };
+const TABD = { today: 'your day at a glance', days: 'the ring of any day, past or future', calendar: 'your time and the time of someone close, together', tasks: 'everything to do', focus: 'what you did, from when to when', goals: 'goals and habits', body: 'water, sleep, steps, workouts', money: 'spending and budget', journal: 'mood and one line a day', vault: 'every day you lived, searchable' };
 // someone who never changed the tabs gets the new starting set
 function tabList() { const st = SET().tabs || [], l = (JSON.stringify(st) === OLD_TABS ? DEF_SET.tabs : st).filter(t => TABN[t[0]]).map(t => [t[0], t[0] === 'today' ? 1 : t[1]]); DEF_SET.tabs.forEach((t, i) => { if (!l.some(x => x[0] === t[0])) l.splice(i, 0, [...t]); }); return l; }
 const visTabs = () => tabList().filter(t => t[1]).map(t => [t[0], TABN[t[0]]]);
@@ -227,7 +227,9 @@ function pane(id) {
   return panes[id];
 }
 function fillPane(id) {
-  const p = pane(id), h = VIEWS[id].html();
+  const p = pane(id); let h;
+  // one record that cannot be drawn must never leave you with an empty or stuck page
+  try { h = VIEWS[id].html(); } catch (e) { console.error('Life OS tab ' + id, e); h = `<section class="card oops"><h2>This tab could not be drawn</h2><p class="hint">Your data is safe. Try again, or open another tab.</p><button class="btn" data-act="retry">Try again</button><small>${esc(String(e && e.message || e).slice(0, 160))}</small></section>`; p.at = ''; p.e.innerHTML = ''; p.bad = 1; }
   if (p.at) patch(p.e, h); else p.e.innerHTML = h;
   p.at = stamp(); p.v = ver; return p;
 }
@@ -276,7 +278,7 @@ function render() {
   paintHeader(true);
   if (typeof paintTimer === 'function') paintTimer();
   fitPage(); slideTab();
-  if (VIEWS[route].mount) VIEWS[route].mount(v, sw);
+  if (VIEWS[route].mount && !panes[route].bad) VIEWS[route].mount(v, sw); panes[route].bad = 0;
   renderDrawer();
   pending = false; warm();
 }// render later if the person is typing (sync, clock ticks)
@@ -359,7 +361,7 @@ ACT.go = el => { if (el.dataset.v !== shown) go(el.dataset.v); return false; };
 const tabOf = e => e.target.closest && e.target.closest('#tabs [data-v]');
 document.addEventListener('pointerdown', e => { const b = tabOf(e); if (b && !e.button && e.pointerType === 'mouse' && b.dataset.v !== shown) { if (isTyping()) document.activeElement.blur(); go(b.dataset.v); } });
 document.addEventListener('pointerover', e => { const b = tabOf(e); if (b && b.dataset.v !== shown && !fresh(b.dataset.v) && !isTyping()) fillPane(b.dataset.v); });
-ACT.noop = () => false;
+ACT.noop = () => false; ACT.retry = () => { ver++; };
 
 /* ---------- drag and drop (own version: the Windows app blocks the built-in one) ---------- */
 let dg = null;

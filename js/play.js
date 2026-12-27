@@ -82,11 +82,11 @@ document.addEventListener('wheel', e => {
   if (el === document.activeElement && el.matches('input[type=number]')) { e.preventDefault(); if ((d = notch(e))) { d < 0 ? el.stepUp() : el.stepDown(); el.dispatchEvent(new Event('input', { bubbles: true })); snd('step', -d); } return; }
   if (innerWidth <= 1100 || drawer || tour || qb) return;
   if (q('.tabs')) { e.preventDefault(); if ((d = notch(e))) tabStep(d); return; }
-  const card = q('#view .card'); if (!card) return;
+  const card = q('#view .card,#view .tb-n'); if (!card) return;
   if (q('.gx')) { e.preventDefault(); galZoom(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0016))); return; }
   if (scrolls(el)) return;
   const segs = q('.segs'); if (segs) { e.preventDefault(); if ((d = notch(e))) { const l = [...segs.children], n = l[l.findIndex(b => b.classList.contains('on')) + d]; if (n) n.click(); } return; }
-  if (route === 'tasks' && q('.tw-c')) { e.preventDefault(); if ((d = notch(e))) tGo(addDays(tDay(), d)); return; }
+  if (q('.tb-n')) { e.preventDefault(); if ((d = notch(e))) tkStep(d); return; }
   if (route === 'today' && q('.h-orbit')) { e.preventDefault(); if ((d = notch(e))) ringWalk(d); return; }
   if (!stepBtn(card, 1) && !stepBtn(card, -1)) return; e.preventDefault();
   if ((d = notch(e))) { const b = stepBtn(card, d); if (b && !b.disabled) b.click(); }
@@ -113,15 +113,15 @@ let hold = null;
 const angOf = (r, e) => Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180 / Math.PI;
 const eatClick = () => { const f = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', f, { capture: true, once: true }); setTimeout(() => removeEventListener('click', f, true), 40); };
 document.addEventListener('pointerdown', e => {
-  if (e.button || e.pointerType === 'touch' || !e.target.closest || innerWidth <= 1100) return; const t = e.target, q = s => t.closest(s), base = { x: e.clientX, y: e.clientY, on: false };
+  if (drw || calDrag || e.button || e.pointerType === 'touch' || !e.target.closest || innerWidth <= 1100) return; const t = e.target, q = s => t.closest(s), base = { x: e.clientX, y: e.clientY, on: false };
   if (t.id === 'galaxy') { if (gz.s > 1) hold = { ...base, k: 'gal', gx: gz.x, gy: gz.y }; return; }
   const dial = q('.h-orbit .dial-wrap'), ev = dial && t.closest('.ev[data-ev]');
   if (ev) {
     const p = R(ev.dataset.id); if (!p || p.src) return; const a = toMin(p.s), r = dial.getBoundingClientRect();
     hold = { ...base, k: 'ev', el: ev, p, r, a, b: blockEnd(p.s, p.e), last: angOf(r, e), acc: 0, dm: 0 }; return;
   }
-  if (route === 'days' && dial && !q('button')) { const r = dial.getBoundingClientRect(); hold = { ...base, k: 'turn', el: dial, r, last: angOf(r, e), acc: 0 }; return; }
-  const strip = q('.dy-s'); if (strip) { hold = { ...base, k: 'strip', w: strip.getBoundingClientRect().width / 15, acc: 0, px: e.clientX }; return; }
+  if (route === 'days' && dial && !q('button')) { const r = dial.getBoundingClientRect(); stStop(); hold = { ...base, k: 'turn', el: dial, r, last: angOf(r, e), acc: 0, s0: stEl().scrollLeft }; return; }
+  const strip = q('.dy-s'); if (strip) { stStop(); hold = { ...base, k: 'strip', s0: strip.scrollLeft, v: 0, py: e.clientX, pt: performance.now() }; return; }
   if (q('[data-drag],input,textarea,select,[contenteditable],[data-track],[data-fdial],.winbar,.rng')) return;
   const s = scrolls(t); if (s && s !== document.documentElement) { const r = s.getBoundingClientRect(); if (e.clientX < r.right - 12) hold = { ...base, k: 'list', el: s, top: s.scrollTop, v: 0, py: e.clientY, pt: performance.now() }; }
 });
@@ -131,9 +131,9 @@ document.addEventListener('pointermove', e => {
   if (!h.on) { if (Math.hypot(e.clientX - h.x, e.clientY - h.y) < 7) return; h.on = true; document.body.classList.add('dragging'); hideTip(); const s = getSelection(); if (s) s.removeAllRanges(); if (h.k !== 'list') snd('grab'); }
   if (h.k === 'gal') { gz.x = h.gx + (e.clientX - h.x) / Z; gz.y = h.gy + (e.clientY - h.y) / Z; galPaint(); return; }
   if (h.k === 'list') { const t = performance.now(), dt = Math.max(1, t - h.pt); h.v = h.v * .6 + (h.py - e.clientY) / dt * .4; h.py = e.clientY; h.pt = t; h.el.scrollTop = h.top + (h.y - e.clientY) / Z; return; }
-  if (h.k === 'strip') { h.acc += h.px - e.clientX; h.px = e.clientX; const n = Math.trunc(h.acc / h.w); if (n) { h.acc -= n * h.w; dyGo(addDays(dDay(), n)); } return; }
+  if (h.k === 'strip') { const s = stEl(), t = performance.now(), dt = Math.max(1, t - h.pt); if (!s) return; h.v = h.v * .6 + (h.py - e.clientX) / dt * .4; h.py = e.clientX; h.pt = t; stMove = stHand = 1; s.scrollLeft = h.s0 + (h.x - e.clientX) / Z; return; }
   const a = angOf(h.r, e); let d = a - h.last; if (d > 180) d -= 360; if (d < -180) d += 360; h.last = a; h.acc += d;
-  if (h.k === 'turn') { if (Math.abs(h.acc) >= 24) { const n = Math.sign(h.acc); h.acc -= n * 24; dyGo(addDays(dDay(), n)); } const w = $('#view .dial-wrap'); if (w) w.style.rotate = (h.acc * .4).toFixed(2) + 'deg'; return; }
+  if (h.k === 'turn') { const s = stEl(); if (!s) return; stMove = stHand = 1; s.scrollLeft = h.s0 + h.acc / 26 * stW(s); return; }
   // an event travels around the ring in steps of five minutes
   h.dm = clamp(Math.round((h.a + h.acc * 4) / 5) * 5, 0, 1440 - (h.b - h.a)) - h.a; const el = $(`#view .ev[data-id="${h.p.id}"]`); if (!el) return;
   el.setAttribute('transform', `rotate(${h.dm / 4} 200 200)`); el.classList.add('hi');
@@ -142,7 +142,7 @@ document.addEventListener('pointermove', e => {
 function holdEnd(e, ok) {
   const h = hold; hold = null; if (!h || !h.on) return; document.body.classList.remove('dragging'); eatClick();
   if (h.k === 'list') { let v = clamp(h.v, -4, 4), last = performance.now(); if (Math.abs(v) < .15 || last - h.pt > 60) return; const f = t => { const dt = Math.min(40, t - last); last = t; h.el.scrollTop += v * dt / Z; v *= Math.pow(.995, dt); if (Math.abs(v) > .02 && !hold) requestAnimationFrame(f); }; requestAnimationFrame(f); return; }
-  if (h.k === 'turn') { const w = $('#view .dial-wrap'); if (w) { const r = w.style.rotate; w.style.rotate = ''; w.animate([{ rotate: r || '0deg' }, { rotate: '0deg' }], { duration: 420, easing: 'cubic-bezier(.2,1.5,.4,1)' }); } return; }
+  if (h.k === 'turn' || h.k === 'strip') { stHand = 0; const s = stEl(); if (s) stTo(Math.round(stPos(s) + (h.k === 'strip' && performance.now() - h.pt < 60 ? clamp(h.v, -5, 5) * 260 / Z / stW(s) : 0))); return; }
   if (h.k === 'ev') {
     const el = $(`#view .ev[data-id="${h.p.id}"]`); if (el) el.removeAttribute('transform');
     if (ok && h.dm) { const was = { s: h.p.s, e: h.p.e }, m = h.a + h.dm; upd(h.p.id, { s: fromMin(m), e: h.p.e ? fromMin(m + h.b - h.a) : h.p.e }); snd('drop'); toast(`Moved to ${fromMin(m)}`, () => { upd(h.p.id, was); render(false); }); }

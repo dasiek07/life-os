@@ -15,7 +15,9 @@ const T = L.timer && L.timer.segs ? L.timer : (L.timer = (o => {
 const TINTS = { quiet: ['#f1f2f6', '#8ea8ea', '#7cc3b4', '#d8c59d', '#b49be0', '#8891a5', '#d99aab', '#a3c78f'], colour: ['#6f9bff', '#4fd1a5', '#f0c869', '#bd84f5', '#f0819a', '#62c8f2', '#b5d95c', '#c9c9d6'] };
 const ftypes = () => SET().ftypes || [];
 const tint = i => (TINTS[SET().ftint] || TINTS.quiet)[i % 8];
-function typeOf(id) { const l = ftypes(), i = l.findIndex(t => t.id === id); return i < 0 ? { id: '', n: dn('No type'), c: '#5d5d66' } : { ...l[i], n: dn(l[i].n), c: tint(i) }; }
+// your own colour for a type, or the one of its place in the list
+const tcol = (t, i) => /^#[0-9a-f]{6}$/i.test(t.c || '') ? t.c : tint(i);
+function typeOf(id) { const l = ftypes(), i = l.findIndex(t => t.id === id); return i < 0 ? { id: '', n: dn('No type'), c: '#5d5d66' } : { ...l[i], n: dn(l[i].n), c: tcol(l[i], i) }; }
 // the type used last time for the same words
 const typeFor = label => { const q = (label || '').trim().toLowerCase(); if (!q) return ''; const x = all('sess').filter(s => s.cat && (s.label || '').toLowerCase() === q).sort((a, b) => b.start - a.start)[0]; return x ? x.cat : ''; };
 
@@ -133,7 +135,7 @@ INPUT['tm-label'] = el => {
   saveL();
 };
 
-const typeChips = (act, cur, id = '') => ftypes().map((t, i) => `<button type="button" class="ty ${cur === t.id ? 'on' : ''}" style="--c:${tint(i)}" data-act="${act}" data-id="${id}" data-v="${t.id}"><i></i>${esc(t.n)}</button>`).join('');
+const typeChips = (act, cur, id = '') => ftypes().map((t, i) => `<button type="button" class="ty ${cur === t.id ? 'on' : ''}" style="--c:${tcol(t, i)}" data-act="${act}" data-id="${id}" data-v="${t.id}"><i></i>${esc(t.n)}</button>`).join('');
 const typeSelect = (attrs, cur) => `<select ${attrs}>${ftypes().map(t => `<option value="${t.id}" ${cur === t.id ? 'selected' : ''}>${esc(t.n)}</option>`).join('')}${ftypes().some(t => t.id === cur) ? '' : '<option value="" selected>Type</option>'}</select>`;
 function timerBlock(size) {
   const c = 2 * Math.PI * 54;
@@ -203,6 +205,12 @@ ACT['sess-open'] = el => openDrawer('sess', el.dataset.id);
 ACT['sess-del'] = el => { const r = remove(el.dataset.id); if (drawer && drawer.kind === 'sess') closeDrawer(); if (r) toast('Block deleted', () => { restore(r); render(false); }); };
 ACT['sess-type'] = el => { upd(el.dataset.id, { cat: el.dataset.v }); };
 ACT['sess-again'] = el => { const x = R(el.dataset.id); if (!x) return false; if (active()) tmFinish(Date.now(), true); Object.assign(T, { label: x.label || '', cat: x.cat || '', taskId: x.taskId || '' }); tmStart(); closeDrawer(); toast('Started: ' + (x.label || typeOf(x.cat).n)); };
+ACT['ft-col'] = el => { const v = el.dataset.v; setSet({ ftypes: ftypes().map(t => { if (t.id !== el.dataset.id) return t; const n = { ...t }; if (v) n.c = v; else delete n.c; return n; }) }); };
+CHANGE['ft-colx'] = el => ACT['ft-col']({ dataset: { id: el.dataset.id, v: el.value } });
+let ftOpen = '';
+ACT['ft-pal'] = el => { ftOpen = ftOpen === el.dataset.id ? '' : el.dataset.id; };
+const FTCOLS = ['#8ea8ea', '#6f9bff', '#62c8f2', '#7cc3b4', '#4fd1a5', '#a3c78f', '#b5d95c', '#f0c869', '#d8c59d', '#e8a37c', '#f0819a', '#d99aab', '#ee9fd0', '#bd84f5', '#b49be0', '#f1f2f6', '#8891a5'];
+const ftSwatches = (t, i) => `<div class="swatches pcol">${FTCOLS.map(c => `<button class="swc ${tcol(t, i).toLowerCase() === c ? 'on' : ''}" style="--c:${c}" data-act="ft-col" data-id="${t.id}" data-v="${c}" aria-label="Colour ${c}"></button>`).join('')}<label class="swc own" title="Your own colour"><input type="color" data-ch="ft-colx" data-id="${t.id}" value="${tcol(t, i)}" aria-label="Your own colour"></label>${t.c ? `<button class="link" data-act="ft-col" data-id="${t.id}" data-v="">Automatic</button>` : ''}</div>`;
 INPUT['sess-label'] = el => later('sl' + el.dataset.id, () => upd(el.dataset.id, { label: el.value.trim(), taskId: '' }));
 INPUT['sess-note'] = el => later('sn' + el.dataset.id, () => upd(el.dataset.id, { note: el.value }));
 CHANGE['sess-f'] = el => {
@@ -220,6 +228,7 @@ DRAWERS.sess = id => {
   const e = endOf(x), pauses = (x.segs || []).length - 1;
   return drHead('Work block', `${fmtDate(keyOf(x.start))} · ${hm(x.start)}–${hm(e)} · ${dur(x.min)}`) + `
   <div class="dsec"><h4>Type of work</h4><div class="tys">${typeChips('sess-type', x.cat, x.id)}</div></div>
+  ${x.cat && ftypes().some(t => t.id === x.cat) ? `<div class="dsec"><h4>Colour of ${esc(typeOf(x.cat).n)}</h4>${ftSwatches(ftypes().find(t => t.id === x.cat), ftypes().findIndex(t => t.id === x.cat))}</div>` : ''}
   <label class="fl">What exactly<input id="dSess" data-in="sess-label" data-id="${x.id}" value="${esc(x.label || '')}" placeholder="e.g. Integrals, chapter 4" list="tmTasks" autocomplete="off"></label>
   <div class="frow"><label class="fl">Day<input type="date" data-ch="sess-f" data-f="d" data-id="${x.id}" value="${keyOf(x.start)}" max="${today()}"></label>
     <label class="fl">From<input type="time" data-ch="sess-f" data-f="s" data-id="${x.id}" value="${hm(x.start)}"></label><label class="fl">To<input type="time" data-ch="sess-f" data-f="e" data-id="${x.id}" value="${hm(e)}"></label></div>
@@ -307,16 +316,18 @@ let fdr = null;
 const fAng = (el, e) => { const r = el.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; return { m: ((Math.atan2(y, x) / Math.PI * 720 + 360) + 1440) % 1440, d: Math.hypot(x, y) / Math.min(r.width, r.height) * 400 }; };
 document.addEventListener('pointerdown', e => {
   const el = e.target.closest && e.target.closest('[data-fdial]'); if (!el || e.button || e.target.closest('.fa,button')) return;
-  const p = fAng(el, e); if (p.d < 128 || p.d > 186) return; e.preventDefault();
-  fdr = { el, k: el.dataset.fdial, st: Math.round(p.m / 5) * 5, prev: p.m, acc: 0 };
+  const p = fAng(el, e); if (p.d < 128 || p.d > 186) return; const tch = e.pointerType !== 'mouse'; if (!tch) e.preventDefault();
+  fdr = { el, k: el.dataset.fdial, st: Math.round(p.m / 5) * 5, prev: p.m, acc: 0, wait: tch, x: e.clientX, y: e.clientY };
+  // a finger has to rest for a moment first, so the page can still be scrolled
+  if (tch) { const f = fdr; f.t = setTimeout(() => { if (fdr === f) { f.wait = false; buzz(12); } }, 260); }
 });
 const fdrSpan = () => { const e = Math.round((fdr.st + fdr.acc) / 5) * 5; return [clamp(Math.min(fdr.st, e), 0, 1435), clamp(Math.max(fdr.st, e), 5, 1440)]; };
 document.addEventListener('pointermove', e => {
-  if (!fdr) return; const p = fAng(fdr.el, e); let d = p.m - fdr.prev; if (d > 720) d -= 1440; if (d < -720) d += 1440; fdr.acc += d; fdr.prev = p.m;
+  if (!fdr) return; if (fdr.wait) { if (Math.hypot(e.clientX - fdr.x, e.clientY - fdr.y) > 9) { clearTimeout(fdr.t); fdr = null; } return; } const p = fAng(fdr.el, e); let d = p.m - fdr.prev; if (d > 720) d -= 1440; if (d < -720) d += 1440; fdr.acc += d; fdr.prev = p.m;
   const [a, b] = fdrSpan(); $('#fGhost').setAttribute('d', b > a ? farc(a, b) : ''); const n = $('#fNote'); n.textContent = `${fromMin(a)} – ${b === 1440 ? '24:00' : fromMin(b)} · ${dur(b - a)}`; n.classList.add('on');
 });
 const fdrEnd = ok => {
-  if (!fdr) return; const [a, b] = fdrSpan(), k = fdr.k, mv = Math.abs(fdr.acc) >= 4; fdr = null; const g = $('#fGhost'), n = $('#fNote'); if (g) g.setAttribute('d', ''); if (n) n.classList.remove('on');
+  if (!fdr) return; clearTimeout(fdr.t); if (fdr.wait) { fdr = null; return; } const [a, b] = fdrSpan(), k = fdr.k, mv = Math.abs(fdr.acc) >= 4; fdr = null; const g = $('#fGhost'), n = $('#fNote'); if (g) g.setAttribute('d', ''); if (n) n.classList.remove('on');
   if (!ok || !mv || b - a < 5) return; const r = addManual(k, a, b, '', T.cat || (ftypes()[0] || {}).id || ''); if (r) setTimeout(() => { render(false); openDrawer('sess', r.id); }, 0);
 };
 document.addEventListener('pointerup', () => fdrEnd(true)); document.addEventListener('pointercancel', () => fdrEnd(false));
@@ -327,7 +338,7 @@ function focusLauncher() {
   const mx = Math.max(60, ...Object.values(mins)), on = active() && !T.brk;
   return `<section class="card fx-l tm-box"><div class="ch"><h2>What are you doing?</h2></div>
     <input class="tm-label" id="tmLabellg" data-in="tm-label" list="tmTasks" value="${esc(T.label || '')}" placeholder="Task or topic (optional)" autocomplete="off"><datalist id="tmTasks">${openTasks().sort(taskCmp).slice(0, 40).map(t => `<option value="${esc(t.title)}">`).join('')}</datalist>
-    <div class="fxt" data-scroll="fxt">${ftypes().map((t, i) => { const cur = on && T.cat === t.id; return `<button class="fxr ${cur ? 'on' : ''} ${!on && T.cat === t.id ? 'last' : ''}" style="--c:${tint(i)};--w:${((mins[t.id] || 0) / mx * 100).toFixed(1)}%" data-act="tm-tap" data-v="${t.id}"><i class="fdot"></i><span><b>${esc(t.n)}</b><small>${cur ? (T.run ? 'since ' + hm((T.segs[0] || [T.seg])[0]) : 'paused') : mins[t.id] ? dur(mins[t.id]) + ' today' : 'not yet today'}</small></span><em>${cur && T.run ? '❚❚' : '▶'}</em></button>`; }).join('')}</div>
+    <div class="fxt" data-scroll="fxt">${ftypes().map((t, i) => { const cur = on && T.cat === t.id; return `<button class="fxr ${cur ? 'on' : ''} ${!on && T.cat === t.id ? 'last' : ''}" style="--c:${tcol(t, i)};--w:${((mins[t.id] || 0) / mx * 100).toFixed(1)}%" data-act="tm-tap" data-v="${t.id}"><i class="fdot"></i><span><b>${esc(t.n)}</b><small>${cur ? (T.run ? 'since ' + hm((T.segs[0] || [T.seg])[0]) : 'paused') : mins[t.id] ? dur(mins[t.id]) + ' today' : 'not yet today'}</small></span><em>${cur && T.run ? '❚❚' : '▶'}</em></button>`; }).join('')}</div>
     <div class="fxm"><small>Stop by itself after</small><div class="segs"><button class="seg ${T.mode === 'up' ? 'on' : ''}" data-act="tm-open">Never</button>${SET().lens.map(m => `<button class="seg ${T.mode === 'down' && T.m === m ? 'on' : ''}" data-act="tm-len" data-m="${m}">${m}m</button>`).join('')}</div></div>
     <button class="link" data-act="settings-open" data-sec="focus">Edit types, goal and lengths</button></section>`;
 }

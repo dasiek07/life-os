@@ -17,8 +17,10 @@ function planFor(k) {
   });
 }
 const blockEnd = (s, e) => { const a = toMin(s); let b = e ? toMin(e) : a + 30; if (b <= a) b = Math.min(a + 30, 1439); return b; };
-function blocksFor(k) {
-  const b = planFor(k).map(p => ({ id: p.id, kind: 'plan', n: p.n, s: p.s, e: p.e, a: toMin(p.s), b: blockEnd(p.s, p.e), rep: p.rep, c: colOf(p.n), more: p.src ? ttMore(p) : '' }));
+// your own blocks, and with them what someone close planned for the two of you
+const blocksFor = k => { const b = ownBlocks(k), t = togBlocks(k); return t.length ? b.concat(t).sort((x, y) => x.a - y.a || x.b - y.b) : b; };
+function ownBlocks(k) {
+  const b = planFor(k).map(p => ({ id: p.id, kind: 'plan', n: p.n, s: p.s, e: p.e, a: toMin(p.s), b: blockEnd(p.s, p.e), rep: p.rep, c: colOf(p.n), more: p.src ? ttMore(p) : '', tog: p.tog }));
   all('task').filter(t => t.due === k && t.s).forEach(t => b.push({ id: t.id, kind: 'task', n: t.title, s: t.s, e: t.e || fromMin(blockEnd(t.s, t.e)), a: toMin(t.s), b: blockEnd(t.s, t.e), done: t.done, c: colOf(t.title) }));
   return b.sort((x, y) => x.a - y.a || x.b - y.b);
 }
@@ -50,7 +52,7 @@ function ringBlocks(k) {
     const b = Math.max(e.b, e.a + 9); if (e.a >= end) close();
     let n = ends.findIndex(x => x <= e.a); if (n < 0) n = ends.length < 3 ? ends.length : ends.indexOf(Math.min(...ends));
     ends[n] = b; e.ln = n; g.push(e); end = Math.max(end, b);
-    if (pal) { const near = l.slice(0, i).filter(x => x.n !== e.n && x.b > e.a - 30).map(x => x.c); if (near.includes(e.c)) { let j = pal.indexOf(e.c); for (let q = 0; q < 10 && near.includes(pal[j]); q++) j = (j + 3) % 10; e.c = pal[j]; } }
+    if (pal && pal.includes(e.c)) { const near = l.slice(0, i).filter(x => x.n !== e.n && x.b > e.a - 30).map(x => x.c); if (near.includes(e.c)) { let j = pal.indexOf(e.c); for (let q = 0; q < 10 && near.includes(pal[j]); q++) j = (j + 3) % 10; e.c = pal[j]; } }
   });
   close();
   l.forEach(e => {
@@ -87,7 +89,7 @@ FORM['plan-add'] = f => {
   i.value = '';
   if (p.rep !== 'once') toast(`Added · ${REP[p.rep].toLowerCase()}`);
 };
-ACT['block-open'] = el => el.dataset.kind === 'task' ? openDrawer('task', el.dataset.id) : openDrawer('plan', el.dataset.id, el.dataset.k || today());
+ACT['block-open'] = el => el.dataset.kind === 'tog' ? openDrawer('tog', el.dataset.id, el.dataset.k || today()) : el.dataset.kind === 'task' ? openDrawer('task', el.dataset.id) : openDrawer('plan', el.dataset.id, el.dataset.k || today());
 ACT['plan-col'] = el => { const p = R(el.dataset.id); if (!p) return false; const n = p.n.toLowerCase(), v = el.dataset.v === '' ? null : +el.dataset.v; all('plan').filter(x => x.n.toLowerCase() === n).forEach(x => upd(x.id, { col: v })); };
 INPUT['plan-name'] = el => later('pn' + el.dataset.id, () => { const v = el.value.trim(); if (v) upd(el.dataset.id, { n: v }); });
 CHANGE['plan-f'] = el => {
@@ -102,18 +104,23 @@ DRAWERS.plan = (id, k) => {
   const p = R(id); if (!p) return null;
   return drHead('Plan block', p.rep && p.rep !== 'once' ? `${REP[p.rep]} since ${fmtDate(p.date)}` : fmtDate(p.date)) + `
   ${p.src ? `<div class="pl-info"><b>${esc(ttMore(p) || p.full)}</b>${p.who ? `<small>${esc(p.who)}</small>` : ''}${p.place ? `<small>${esc(p.place)}</small>` : ''}<small>From your timetable. A newer file can change it.</small></div>` : ''}
-  <label class="fl">Name<input id="dPlan" data-in="plan-name" data-id="${p.id}" value="${esc(p.n)}" autocomplete="off"></label>
+  <label class="fl">Name<input id="dPlan" enterkeyhint="done" data-in="plan-name" data-id="${p.id}" value="${esc(p.n)}" autocomplete="off"></label>
   <div class="frow">
     <label class="fl sm">Start<input type="time" data-ch="plan-f" data-f="s" data-id="${p.id}" value="${p.s}"></label>
     <label class="fl sm">End<input type="time" data-ch="plan-f" data-f="e" data-id="${p.id}" value="${p.e || ''}"></label>
     <label class="fl">Repeat<select data-ch="plan-f" data-f="rep" data-id="${p.id}">${Object.keys(REP).map(r => `<option value="${r}" ${(p.rep || 'once') === r ? 'selected' : ''}>${REP[r]}</option>`).join('')}</select></label>
   </div>
   ${pcols() ? `<div class="dsec"><h4>Colour</h4><div class="swatches pcol">${pcols().map((c, i) => `<button class="swc ${colMap()[p.n.toLowerCase()] === i ? 'on' : ''}" style="--c:${c}" data-act="plan-col" data-id="${p.id}" data-v="${i}" aria-label="Colour ${i + 1}"></button>`).join('')}${p.col != null ? `<button class="link" data-act="plan-col" data-id="${p.id}" data-v="">Automatic</button>` : ''}</div></div>` : ''}
+  ${Pair.on ? `<div class="opt tgo"><div><b>Together</b><small>${p.tog ? togNote(p.id, k || p.date) : `Shows up in the calendar of ${esc(Pair.name)} too`}</small></div><div class="octl">${sw(p.tog, `data-act="plan-tog" data-id="${p.id}" data-k="${k || p.date}"`, 'Together')}</div></div>` : ''}
   <div class="dr-foot">
+    <button class="btn primary" data-act="drawer-close">Done</button>
     ${p.rep && p.rep !== 'once' && k ? `<button class="btn" data-act="plan-skip" data-id="${p.id}" data-k="${k}">Skip ${k === today() ? 'today' : fmtDate(k)}</button>` : ''}
     <button class="btn danger" data-act="plan-del" data-id="${p.id}">${p.rep && p.rep !== 'once' ? 'Delete all repeats' : 'Delete'}</button>
   </div>`;
 };
+
+const togNote = (id, k) => { const r = theirResp(id, k); return r === 'yes' ? `${esc(Pair.name)} is coming` : r === 'no' ? `${esc(Pair.name)} cannot make it` : `Waiting for an answer from ${esc(Pair.name)}`; };
+ACT['plan-tog'] = el => { const p = R(el.dataset.id); if (!p) return false; upd(p.id, { tog: p.tog ? 0 : 1 }); if (!p.tog) Pair.ping('plan', `${p.n} · ${fmtDate(el.dataset.k)} ${p.s}`.replace(/[\uE000\uE001]/g, '')); };
 
 /* ---------- the ring: a whole day as a circle ---------- */
 let ro = 0; // turns the ring so that noon is on top, only while the Today ring is drawn
@@ -243,14 +250,14 @@ function orbitCard() {
   const html = `<section class="card h-orbit">
     <div class="ch"><h2>Your day</h2><span class="meta">${left ? plural(left, 'block') + ' left' : 'nothing left'} · ${dur(focusMin)} focused</span></div>
     <div class="orbit-body ${list ? 'wl' : ''} ${st.ringl === 'off' ? 'nl' : ''}"><div class="rw" id="ringBox">
-      <div class="dial-wrap" data-drop="task-dial">${dialOrbits(k)}<svg class="dial" id="dial" viewBox="0 0 400 400">${dialSVG(k)}${names.lines}</svg>
+      <div class="dial-wrap" data-ring="${k}" data-drop="task-dial">${dialOrbits(k)}<svg class="dial" id="dial" viewBox="0 0 400 400">${dialSVG(k)}${names.lines}</svg>
         <div class="dial-center"><div class="dc-time ${st.ringc === 'clock' ? '' : 'w'}" id="dcTime">${big}</div>${st.ringc === 'left' ? '<small class="dc-u">left today</small>' : st.ringc === 'focus' ? '<small class="dc-u">focused</small>' : ''}<div class="dc-label" id="dcLabel">${esc(lab)}</div><div class="dc-sub" id="dcSub">${esc(sub)}</div>${active() && !T.brk ? `<div class="dc-live" style="--c:${typeOf(T.cat).c}"><i></i>${esc(typeOf(T.cat).n)} ${dur(elapsed() / 60000)}</div>` : ''}</div>
       </div>${names.html}</div>
       ${list ? `<div class="plan-list" id="planList" data-scroll="plan">${blocks.map(e => `<button class="blk ${evState(e, k, nm).replace('future', '')} ${e.kind === 'task' ? 'tk' : ''}" style="--c:${e.c}" data-ev="${e.id}" data-act="block-open" data-kind="${e.kind}" data-id="${e.id}"><b>${e.s}–${e.e}${e.rep && e.rep !== 'once' ? ' <i title="Repeats">↻</i>' : ''}${e.kind === 'task' ? ` <i>${e.done ? '✓ task' : 'task'}</i>` : ''}</b><span>${esc(e.n)}</span></button>`).join('') || empty('No plan yet.')}</div>` : ''}
     </div>
     ${ringLegend(k, copy ? '<button class="link" data-act="plan-copy">Copy the plan from last week</button>' : '')}
     ${handStrip(k)}
-    <form class="adder" data-form="plan-add"><input id="inPlan" placeholder="Add a block… e.g. 14:00–15:30 Gym · add “daily” to repeat" autocomplete="off"><button class="plus" aria-label="Add block">+</button><button type="button" class="ic tt-btn" data-act="tt-open" title="Your classes. Import them from a file."><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg><span>Timetable</span></button></form>
+    <form class="adder" data-form="plan-add"><input id="inPlan" placeholder="Add a block… e.g. 14:00–15:30 Gym · add “daily” to repeat" autocomplete="off"><button class="plus" aria-label="Add block">+</button><button type="button" class="ic tch" data-act="plan-new" data-k="${k}">Pick a time</button><button type="button" class="ic tt-btn" data-act="tt-open" title="Your classes. Import them from a file."><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg><span>Timetable</span></button></form>
   </section>`;
   ro = 0; return html;
 }

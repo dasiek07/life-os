@@ -41,6 +41,17 @@ The code is ready. You only need to click a few things, exactly like with Listo.
 Supabase → **Authentication → URL Configuration** → **Redirect URLs** → add `https://dasiek07.github.io/life-os/`.
 Only needed if you ever create a *new* account from Life OS (the confirmation email then opens Life OS).
 
+## Step 5. Calendar for two and notifications (once, 5 min)
+
+Without this step the app works as before; only connecting two people and notifications while the app is closed stay off.
+
+1. Supabase → **Edge Functions** → *Deploy a new function* → *Via Editor* → name **`lifeos-push`** → paste `supabase/functions/lifeos-push/index.ts` → **Deploy**.
+   Then open its *Details* and turn **Verify JWT** off (the function checks its own secret).
+2. **SQL Editor** → *New query* → paste the whole file `supabase/together.sql` → **Run**.
+3. The other person opens the website and creates an own account in **Settings → Account & sync**.
+4. You: **Calendar → Connect someone → Make a code**. The other person: **Calendar → Connect someone**, types the code. Done.
+5. On every device that should notify you: **Settings → Notifications** → switch on. On an iPhone install the app on the Home Screen first.
+
 ## Install on your devices
 
 | Device | How |

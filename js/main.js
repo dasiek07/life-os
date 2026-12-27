@@ -42,6 +42,7 @@ addEventListener('keydown', e => {
   const i = '123456789'.indexOf(e.key);
   if (i >= 0) { const t = visTabs()[i]; if (t) go(t[0]); e.preventDefault(); return; }
   if (e.key === '/') { e.preventDefault(); qbOpen(); return; }
+  if (route === 'tasks' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); tkStep(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (route === 'vault' && e.key.startsWith('Arrow') && vaultArrow(e.key)) { e.preventDefault(); return; }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const b = $(`#view [data-act$="-day"][data-v="${e.key === 'ArrowLeft' ? -1 : 1}"],#view [data-act=m-month][data-v="${e.key === 'ArrowLeft' ? -1 : 1}"]`); if (b) { e.preventDefault(); if (!b.disabled) b.click(); return; } }
   if (e.key.startsWith('Arrow')) { if (walk(e.key)) e.preventDefault(); return; }

@@ -22,7 +22,7 @@ function demoSwap(on) {
   S = s && s.v === 5 && s.recs ? s : { v: 5, recs: {} }; idx = null; if (on) demoLook();
   swapIn(L, l || {}); if (!L.dev) L.dev = uid();
   L.timer = swapIn(T, L.timer && L.timer.segs ? { ...L.timer } : { mode: 'up', m: 25, run: false, seg: 0, segs: [], brk: false, label: '', cat: '', taskId: '' });
-  yCache = { sig: '', grid: '' }; galSig = []; gz = { s: 1, x: 0, y: 0 }; hoverEv = null; dyK = ''; tkDay = ''; tkSkip = 0; ywK = ''; lookSig = '';
+  yCache = { sig: '', grid: '' }; galSig = []; gz = { s: 1, x: 0, y: 0 }; hoverEv = null; dyK = ''; dyA = ''; tkB = 'today'; tkSkip = 0; tkWhen = ''; ywK = ''; lookSig = '';
   seed(); idx = null; ver++; autoTx(); if (!on) tmCatchUp(); Object.values(panes).forEach(p => { p.at = ''; p.v = -1; });
   const db = $('#demoBtn'); db.classList.toggle('on', on); db.setAttribute('aria-checked', on);
   if (route !== 'settings' && !isVis(route)) route = 'today'; if (location.hash !== '#' + route) history.replaceState(null, '', '#' + route);

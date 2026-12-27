@@ -10,6 +10,12 @@ const STYLES = {
   swing: { n: 'Blue club', d: 'walking bass, ride cymbal and a vibraphone', bpm: 126, sw: .63, top: 8200, g: .85 },
   bossa: { n: 'Bossa café', d: 'soft guitar, shaker and a flute', bpm: 122, sw: .5, top: 8200, g: .85 },
   lofi: { n: 'Lo-fi study', d: 'dusty keys over a lazy beat', bpm: 75, sw: .58, top: 4600, g: .9 },
+  study: { n: 'Chill study', d: 'warm keys, a soft beat and a little guitar hook', bpm: 82, sw: .56, top: 6400, g: .95 },
+  golden: { n: 'Golden hour', d: 'picked guitar, shaker and a slow piano melody', bpm: 76, sw: .54, top: 7200, g: 1.05 },
+  window: { n: 'Window seat', d: 'lo-fi with a sleepy guitar and a round bass', bpm: 70, sw: .59, top: 5000, g: .95 },
+  dusk: { n: 'Slow lo-fi', d: 'the lo-fi beat, slower and softer', bpm: 61, sw: .6, top: 4200, g: 1.05 },
+  cloud: { n: 'Cloud nine', d: 'wide chords, small bells and a heartbeat', bpm: 66, sw: .5, top: 6000, g: 1.1 },
+  sleepy: { n: 'Half asleep', d: 'felt piano and tape, almost no drums', bpm: 52, sw: .56, top: 3800, g: 1.15 },
   piano: { n: 'Rainy piano', d: 'one piano, no drums', bpm: 60, sw: .5, top: 5600, g: 1.8 },
   drift: { n: 'Deep space', d: 'long quiet chords for hard thinking', bpm: 54, sw: .5, top: 4200, g: .9 },
 };
@@ -25,6 +31,12 @@ const makeBand = (() => {
     swing: [...F3, ...F3, ...A, ...F3],
     bossa: two(['cm6', 'fm', 'dh', 'g7', 'cm', 'eb', 'ab', 'g7', 'fm', 'bb', 'eb', 'ab', 'dh', 'g7', 'cm6', 'cm6']),
     lofi: ['fm', 'bb', 'eb', 'cm', 'ab', 'gm', 'fm', 'gm', 'ab', 'bb', 'gm', 'cm', 'fm', 'g7', 'cm', 'cm'],
+    study: ['ab', 'gm', 'fm', 'eb', 'ab', 'gm', 'cm', 'bb', 'fm', 'gm', 'ab', 'bb', 'fm', 'g7', 'cm', 'eb'],
+    golden: ['eb', 'bb', 'cm', 'ab', 'eb', 'gm', 'ab', 'bb'],
+    window: ['fm', 'gm', 'ab', 'gm', 'fm', 'bb', 'eb', 'cm'],
+    dusk: ['cm', 'ab', 'fm', 'gm', 'cm', 'ab', 'fm', 'g7'],
+    cloud: two(['ab', 'eb', 'bb', 'cm']),
+    sleepy: ['eb', 'cm', 'ab', 'bb', 'eb', 'gm', 'ab', 'ab'],
     piano: ['cm', 'ab', 'eb', 'bb', 'fm', 'cm', 'dh', 'g7', 'ab', 'bb', 'gm', 'cm', 'fm', 'g7', 'cm', 'cm'],
     drift: two(['cm', 'ab', 'eb', 'gm', 'fm', 'ab', 'bb', 'cm6']),
   };
@@ -204,10 +216,49 @@ const makeBand = (() => {
         if (R0() < .35) key(t + rr(1, 3) * BT, near(63, pc(v)), .3, 2.6 * BT);
       },
     };
+    /* chill styles: one loop with a small melody that comes back, like a record you put on to study.
+       32 bars make a song: start, loop, loop with more on top, a breath without drums, loop again. */
+    const CHILL = {
+      study: { ch: 'key', mel: 'guitar', drum: 1, hat: 1 }, golden: { ch: 'pick', mel: 'piano', drum: .5, shake: 1 }, window: { ch: 'key', mel: 'guitar', drum: .95, hat: 1 },
+      dusk: { ch: 'piano', mel: 'key', drum: .8, hat: .7 }, cloud: { ch: 'pad', mel: 'vibes', drum: .45, heart: 1 }, sleepy: { ch: 'piano', mel: 'piano', drum: .22, soft: 1 },
+    };
+    const HOOKS = [[[0, 0, 1], [1, 2, .5], [1.5, 1, 1], [3, -1, 1]], [[.5, 0, .5], [1, 1, .5], [1.5, 2, 1.5]], [[0, 2, 1.5], [1.5, 1, .5], [2, 0, 2]], [[1, 0, .5], [1.5, 1, .5], [2, 3, 1], [3, 2, 1]], [[0, 3, .75], [1, 2, .5], [1.5, 0, 2]], [[.5, 1, 1], [2, 0, .5], [2.5, -1, 1.5]]];
+    const KICKS = [[0, 2.5], [0, 1.5, 2.5], [0, 2, 2.75], [0, .75, 2.5]];
+    let song = null;
+    function chill(t) {
+      const C = CHILL[id], at = n % 32, [r, v, sc] = CH[parts(n)[0]], nx = CH[parts(n + 1)[0]][0];
+      if (!song || song.id !== id || at === 0) { const a = one(HOOKS), b = one(HOOKS.filter(x => x !== a)); song = { id, h: [a, a, one([a, b]), b], top: one([67, 70, 72]), k: one(KICKS), bs: one([[0, 1.75], [0, 2.5], [0, 1.5, 3]]), up: R0() < .5 }; }
+      const intro = at < 4 && n < 8, rest = at >= 16 && at < 20, beat = !intro && !rest, rich = at >= 8 && !rest, soft = rest || intro ? .82 : 1;
+      // chords
+      if (C.ch === 'pad') { if (n % 2 === 0) pad(t, [v[0], v[1], v[2]], 7.2 * BT, 1); v.forEach((m, j) => key(t + j * .02 + h(), m, .3, 3.4 * BT)); mark(t, .5); }
+      else if (C.ch === 'pick') [[0, 0], [.5, 1], [1, 2], [1.5, 3], [2, 1], [2.5, 2], [3, 3], [3.5, 2]].forEach(([b, i]) => { const m = v[i] + (v[i] < 53 ? 12 : 0); guitar(t + sw(b) + h() * .7, m, (b % 2 ? .46 : .62) * soft, 1.5 * BT); });
+      else { const play = C.ch === 'piano' ? piano : key; v.forEach((m, j) => play(t + j * .017 + h(), m, rr(.38, .47) * soft, (C.soft ? 3.6 : 2.4) * BT)); if (!C.soft && (n % 2 || R0() < .5)) v.slice(1).forEach((m, j) => play(t + sw(2.5) + j * .011, m, rr(.24, .31) * soft, 1.1 * BT)); }
+      // bass
+      if (!intro) { song.bs.forEach((b, i) => bass(t + sw(b) + h() * .6, fit(b === 3 ? near(nx - 2, sc) : r), (i ? .62 : .92) * soft, (i ? .7 : 1.5) * BT)); if (n % 4 === 3) bass(t + sw(3.5), fit(nx + 2), .45, .4 * BT); }
+      // beat
+      if (beat) {
+        const d = C.drum, late = .02;
+        if (C.heart) { [0, 2].forEach(b => { kick(t + sw(b), .8); kick(t + sw(b) + .16, .4); mark(t + sw(b), .85); }); }
+        else song.k.forEach((b, i) => { kick(t + sw(b), (i ? .85 : 1.1) * Math.min(1, d + .25)); mark(t + sw(b), i ? .7 : 1); });
+        if (!C.soft) [1, 3].forEach(b => { hit(t + sw(b) + late, 'bandpass', C.shake ? 1900 : 1450, C.shake ? 4 : .8, .15 * d, C.shake ? .05 : .13); hit(t + sw(b) + late, 'highpass', 3600, .5, .04 * d, .08); mark(t + sw(b) + late, .65); });
+        if (C.hat) for (let i = 0; i < 8; i++) if (i % 2 === 0 || R0() < .75) hit(t + sw(i / 2) + h() * .6, 'highpass', 7200, .8, (i % 2 ? .011 : .02) * C.hat, i === 7 && n % 4 === 3 ? .18 : .032);
+        if (C.shake) for (let i = 0; i < 8; i++) hit(t + sw(i / 2) + h() * .4, 'highpass', 5400, .6, i % 2 ? .02 : .011, .055, .014);
+        // the chords step back a little for every kick, which makes the beat breathe
+        [0, sw(2)].forEach(b => { keys.gain.setTargetAtTime(1 - .22 * d, t + b, .012); keys.gain.setTargetAtTime(1, t + b + .09, .13); });
+      } else { mark(t, .6); if (rest) swirl(t, 4 * BT, .8); }
+      // the melody: always the same few notes, bent to fit the chord below
+      if (n > 1 && (n % 8 < 6 || rich)) {
+        const sing = { guitar: (a, m, x, l) => guitar(a, m, x * 1.1, l), piano, key: (a, m, x, l) => key(a, m, x, l), vibes: (a, m, x, l) => vibes(a, m, x * .8, l) }[C.mel];
+        const step = (m, k) => { for (let i = 0; i < Math.abs(k); i++) { m += Math.sign(k); while (!sc.includes(((m % 12) + 12) % 12)) m += Math.sign(k); } return m; }, root = near(song.top, pc(v));
+        song.h[n % 4].forEach(([b, k, l], i, a) => { if (rest && i % 2) return; const m = clamp(step(root, k), 60, 84), last = i === a.length - 1; sing(t + sw(b) + h(), last && n % 4 === 3 ? near(m, pc(v)) : m, rr(.42, .55) * soft, (l + .4) * BT); if (rich && last && song.up) sing(t + sw(b) + .03, near(m - 4, pc(v)), .3, (l + .4) * BT); });
+      }
+      if (rich && n % 8 === 7 && R0() < .7) { let m = near(79, pc(v)); for (let i = 0; i < 3; i++) { vibes(t + sw(2 + i * .5), m, .3, .8 * BT); m = near(m - 4, sc); } }
+    }
+    Object.keys(CHILL).forEach(k => { BARS[k] = chill; });
     BARS.noir = BARS.night;
     function bar(t) { BARS[id](t); n++; return 4 * BT; }
     // another record: the old one fades out, the new one starts from its first bar
-    function load(s, t) { if (!STYLES[s] || s === id) return; take.end(t); hits.length = 0; id = s; st = STYLES[s]; BT = 60 / st.bpm; n = 0; phr = 0; wait = 5; desk(); tape.frequency.setTargetAtTime(st.top, t, .3); }
+    function load(s, t) { if (!STYLES[s] || s === id) return; take.end(t); hits.length = 0; id = s; st = STYLES[s]; BT = 60 / st.bpm; n = 0; phr = 0; wait = 5; song = null; desk(); tape.frequency.setTargetAtTime(st.top, t, .3); }
     tape.frequency.value = st.top;
     // the needle on the record, and rain on the window
     const bed = g(0, out), wet = g(0, out);

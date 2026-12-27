@@ -13,7 +13,7 @@ function dayEvents(k) {
     if (t.done && t.doneAt && keyOf(t.doneAt) === k) at(t.doneAt, 'task', 'Completed: ' + mk(t.title), t.tag ? '#' + dn(t.tag) : '', '', t.title);
     if (t.created && keyOf(t.created) === k && !String(t.id).startsWith('seed-')) at(t.created, 'task', 'Added task: ' + mk(t.title), t.due ? 'for ' + relDay(t.due).toLowerCase() : '', 'dim');
   });
-  all('sess').forEach(x => { if (keyOf(x.start) === k) at(x.start, 'focus', `${typeOf(x.cat).id ? mk(typeOf(x.cat).n) : 'Focus'}${x.label ? ': ' + mk(x.label) : ''}`, `${hm(x.start)}–${hm(endOf(x))} · ${dur(x.min)}${x.note ? ' · ' + mk(x.note) : ''}`); ev[ev.length - 1].c = keyOf(x.start) === k ? typeOf(x.cat).c : ''; });
+  all('sess').forEach(x => { if (keyOf(x.start) !== k) return; at(x.start, 'focus', `${typeOf(x.cat).id ? mk(typeOf(x.cat).n) : 'Focus'}${x.label ? ': ' + mk(x.label) : ''}`, `${hm(x.start)}–${hm(endOf(x))} · ${dur(x.min)}${x.note ? ' · ' + mk(x.note) : ''}`); ev[ev.length - 1].c = typeOf(x.cat).c; });
   if (k <= today()) planFor(k).filter(p => !p.created || keyOf(p.created) <= k).forEach(p => {
     const d = parseKey(k); const [h, m] = p.s.split(':').map(Number); d.setHours(h, m, 0, 0);
     at(d.getTime(), 'plan', mk(p.n), `planned ${p.s}–${p.e}${p.src && ttMore(p) ? ' · ' + mk(ttMore(p)) : ''}`, 'dim');
