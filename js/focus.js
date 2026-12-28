@@ -240,11 +240,12 @@ DRAWERS.sess = id => {
 /* ---------- home card ---------- */
 function focusCard() {
   const b = timerBlock('md'), k = today(), g = SET().focusGoal, m = minOn(k);
-  return `<section class="card h-focus tm-box">
-    <div class="ch"><h2>Focus</h2><span class="meta">${dur(m)}${g ? ' of ' + dur(g) : ' today'}</span></div>
-    <div class="focus-body">${b.ring}
-      <div class="fside"><div class="frow2">${typeSelect('id="tmTypeSel" class="tsel" data-ch="tm-type" aria-label="Type of work"', T.cat || (ftypes()[0] || {}).id)}<button class="ic" data-act="tm-mode" data-v="${T.mode === 'up' ? 'down' : 'up'}" title="Switch between stopwatch and timer">${T.mode === 'up' ? 'Stopwatch' : T.m + ' min'}</button></div>${b.label}<div class="fbtns">${b.btns}</div>${zenCan() ? '<button class="zenb" data-act="zen" title="Only the timer, the music and the dark (Z)"><i></i>Full focus</button>' : ''}</div>
-    </div>
+  const live = active(), btns = `<div class="fbtns">${b.btns}</div>`;
+  return `<section class="card h-focus tm-box ${live ? 'live' : ''}">
+    <div class="ch"><h2>Focus</h2><span class="meta">${dur(m)}${g ? ' of ' + dur(g) : ' today'}</span>${zenCan() ? '<button class="zenb" data-act="zen" title="Only the timer, the music and the dark (Z)"><i></i>Full focus</button>' : ''}<button class="ic" ${live ? 'hidden' : ''} data-act="tm-mode" data-v="${T.mode === 'up' ? 'down' : 'up'}" title="Switch between stopwatch and timer">${T.mode === 'up' ? 'Stopwatch' : T.m + ' min'}</button></div>
+    ${b.label}<div class="focus-body">${b.ring}
+      <div class="fside">${typeSelect('id="tmTypeSel" class="tsel" data-ch="tm-type" aria-label="Type of work"', T.cat || (ftypes()[0] || {}).id)}${live ? '' : btns}</div>
+    </div>${live ? btns : ''}
     <div class="wk" data-act="go" data-v="focus" title="Open the timeline">${track(k, HOURS0([k]), false).replace('data-track', 'data-strip')}</div>
   </section>`;
 }
@@ -370,7 +371,7 @@ function focusLog(k, days) {
   });
   if (k === today() && active() && !T.brk) { const t = typeOf(T.cat); out.push(`<div class="row lrow now" style="--c:${t.c}"><span class="lt"><b>${hm((T.segs[0] || [T.seg])[0])}</b><small>now</small></span><i class="lb"></i><span class="t">${esc(T.label || t.n)}<small>${T.label ? esc(t.n) : T.run ? 'running' : 'paused'}</small></span><b data-tm="time">${pad2t(shownSec())}</b></div>`); }
   const ty = byType(l);
-  return `<section class="card fx-r ${days ? 'dy-l' : ''}"><div class="ch"><h2>${days ? 'Focus log' : 'Log'}</h2><span class="meta">${l.length ? `${plural(l.length, 'block')} · ${dur(sum)}` : relDay(k)}</span></div>
+  return `<section class="card fx-r ${days ? 'dy-l' : ''}"><div class="ch">${days && Pair.on ? sideSegs() : `<h2>${days ? 'Focus log' : 'Log'}</h2>`}<span class="meta">${l.length ? `${plural(l.length, 'block')} · ${dur(sum)}` : relDay(k)}</span></div>
     ${ty.length ? `<div class="shr">${ty.map(x => `<i style="flex:${x.v};background:${x.t.c}" data-tip="${esc(`${x.t.n}: ${dur(x.v)}`)}"></i>`).join('')}</div><div class="shl">${ty.slice(0, 4).map(x => `<span><i class="tdot" style="--c:${x.t.c}"></i>${esc(x.t.n)} ${Math.round(x.v / sum * 100)}%</span>`).join('')}</div>` : ''}
     <div class="list" data-scroll="${days ? 'dlog' : 'flog'}">${(days ? out : out.reverse()).join('') || empty(days ? (k > today() ? 'This day is still ahead. Your focus sessions will show up here.' : k === today() ? 'Nothing tracked yet today.' : 'Nothing was tracked.') : k === today() ? 'Tap a type on the left to start. Every block lands here with its start and end.' : 'Nothing tracked. Add it below, or drag around the ring.')}</div>
     ${days && k > today() ? '' : `<form class="adder" data-form="log-add" ${days ? `data-k="${k}"` : ''}><input id="${days ? 'dyLog' : 'qLog'}" ${days ? '' : 'data-quick'} data-in="log-preview" placeholder="Forgot one? 9-10:30 study integrals" autocomplete="off"><button class="plus" aria-label="Add block">+</button></form><div class="qprev"></div>`}</section>`;

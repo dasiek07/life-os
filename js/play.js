@@ -120,7 +120,7 @@ document.addEventListener('pointerdown', e => {
     const p = R(ev.dataset.id); if (!p || p.src) return; const a = toMin(p.s), r = dial.getBoundingClientRect();
     hold = { ...base, k: 'ev', el: ev, p, r, a, b: blockEnd(p.s, p.e), last: angOf(r, e), acc: 0, dm: 0 }; return;
   }
-  if (route === 'days' && dial && !q('button')) { const r = dial.getBoundingClientRect(); stStop(); hold = { ...base, k: 'turn', el: dial, r, last: angOf(r, e), acc: 0, s0: stEl().scrollLeft }; return; }
+  if (route === 'calendar' && cView() === 'circle' && dial && !q('button')) { const r = dial.getBoundingClientRect(); stStop(); hold = { ...base, k: 'turn', el: dial, r, last: angOf(r, e), acc: 0, s0: stEl().scrollLeft }; return; }
   const strip = q('.dy-s'); if (strip) { stStop(); hold = { ...base, k: 'strip', s0: strip.scrollLeft, v: 0, py: e.clientX, pt: performance.now() }; return; }
   if (q('[data-drag],input,textarea,select,[contenteditable],[data-track],[data-fdial],.winbar,.rng')) return;
   const s = scrolls(t); if (s && s !== document.documentElement) { const r = s.getBoundingClientRect(); if (e.clientX < r.right - 12) hold = { ...base, k: 'list', el: s, top: s.scrollTop, v: 0, py: e.clientY, pt: performance.now() }; }

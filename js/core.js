@@ -93,7 +93,7 @@ function gc(s) { const lim = Date.now() - 120 * 864e5; for (const k in s.recs) {
 /* settings + day records */
 const DEF_SET = {
   name: '', waterGoal: 2000, sleepGoal: 8, stepsGoal: 8000, currency: 'PLN', opening: 0,
-  tabs: [['today', 1], ['days', 1], ['calendar', 1], ['tasks', 1], ['focus', 1], ['goals', 1], ['journal', 1], ['vault', 1], ['money', 0], ['body', 0]], start: 'last', demoBtn: 1,
+  tabs: [['today', 1], ['calendar', 1], ['tasks', 1], ['focus', 1], ['goals', 1], ['habits', 1], ['journal', 1], ['vault', 1], ['money', 0], ['body', 0]], start: 'last', vcol: 'mood',
   theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', bgp: 100, motion: 'full', intro: 1,
   accx: '#9fd8ff', bfont: 'inter', dens: 'normal', tabst: 'pill', head: 'full', trans: 'rise', stars: 100, bgs: 100, shoot: 1,
   fade: 0, react: 4, mine: [], tagc: {},
@@ -105,7 +105,7 @@ const DEF_SET = {
   jtags: ['study', 'work', 'sport', 'friends', 'family', 'rest', 'creative', 'outside', 'sick', 'travel', 'love', 'stress'],
 };
 // the demo keeps your tabs and look, everything else in it is made up
-const LOOK = ['tabs', 'start', 'demoBtn', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'fade', 'react', 'mine', 'tagc', 'moodc', 'yv', 'cwh', 'fs', 'vshow', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck'];
+const LOOK = ['tabs', 'start', 'vcol', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'fade', 'react', 'mine', 'tagc', 'moodc', 'yv', 'cwh', 'fs', 'vshow', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck'];
 const OLD_TABS = '[["today",1],["tasks",1],["focus",1],["money",1],["journal",1],["vault",1],["goals",0],["body",0]]';
 function demoLook() { try { const r = JSON.parse(localStorage.getItem(KEY)).recs.settings || {}, f = {}; LOOK.forEach(k => { if (r[k] != null) f[k] = r[k]; }); S.recs.settings = { ...f, id: 'settings', type: 'set', u: 1 }; } catch (e) {} }
 if (DEMO) demoLook();
@@ -116,14 +116,19 @@ function setDay(k, f) { put({ ...DAY(k), ...f, id: 'day:' + k, type: 'day', date
 
 /* ---------- registries ---------- */
 const VIEWS = {}, DRAWERS = {}, ACT = {}, FORM = {}, INPUT = {}, CHANGE = {}, DROP = {};
-const TABN = { today: 'Today', days: 'Days', calendar: 'Calendar', tasks: 'Tasks', focus: 'Focus', goals: 'Goals', body: 'Body', money: 'Money', journal: 'Journal', vault: 'Vault' };
-const TABD = { today: 'your day at a glance', days: 'the ring of any day, past or future', calendar: 'your time and the time of someone close, together', tasks: 'everything to do', focus: 'what you did, from when to when', goals: 'goals and habits', body: 'water, sleep, steps, workouts', money: 'spending and budget', journal: 'mood and one line a day', vault: 'every day you lived, searchable' };
+const TABN = { today: 'Today', calendar: 'Calendar', tasks: 'Tasks', focus: 'Focus', goals: 'Goals', habits: 'Habits', body: 'Body', money: 'Money', journal: 'Journal', vault: 'Vault' };
+const TABD = { today: 'your day at a glance', calendar: 'any day, week or month, alone or for two', tasks: 'everything to do', focus: 'what you did, from when to when', goals: 'what you want to reach', habits: 'the small things you repeat', body: 'water, sleep, steps, workouts', money: 'spending and budget', journal: 'mood and one line a day', vault: 'every day you lived, searchable' };
 // someone who never changed the tabs gets the new starting set
-function tabList() { const st = SET().tabs || [], l = (JSON.stringify(st) === OLD_TABS ? DEF_SET.tabs : st).filter(t => TABN[t[0]]).map(t => [t[0], t[0] === 'today' ? 1 : t[1]]); DEF_SET.tabs.forEach((t, i) => { if (!l.some(x => x[0] === t[0])) l.splice(i, 0, [...t]); }); return l; }
+// Days now lives in the Calendar, and habits have a tab beside Goals: older choices are carried over
+function tabList() {
+  const st = SET().tabs || [], days = st.some(t => t[0] === 'days' && t[1]), l = (JSON.stringify(st) === OLD_TABS ? DEF_SET.tabs : st).filter(t => TABN[t[0]]).map(t => [t[0], t[0] === 'today' || t[0] === 'calendar' && days ? 1 : t[1]]);
+  if (!l.some(t => t[0] === 'habits')) { const i = l.findIndex(t => t[0] === 'goals'); l.splice(i < 0 ? l.length : i + 1, 0, ['habits', i < 0 ? 1 : l[i][1]]); }
+  DEF_SET.tabs.forEach((t, i) => { if (!l.some(x => x[0] === t[0])) l.splice(i, 0, [...t]); }); return l; }
 const visTabs = () => tabList().filter(t => t[1]).map(t => [t[0], TABN[t[0]]]);
 const isVis = id => tabList().some(t => t[0] === id && t[1]);
-let route = (location.hash || '').slice(1);
-if (!isVis(route) && route !== 'settings') { const st = SET().start; route = st !== 'last' && isVis(st) ? st : isVis(L.tab) ? L.tab : 'today'; }
+if (L.tab === 'days') { L.tab = 'calendar'; L.cv = 'circle'; }
+let route = (location.hash || '').slice(1).replace(/^days$/, 'calendar');
+if (!isVis(route) && route !== 'settings') { const st = SET().start === 'days' ? 'calendar' : SET().start; route = st !== 'last' && isVis(st) ? st : isVis(L.tab) ? L.tab : 'today'; }
 let drawer = null; // { kind, id, k }
 let pending = false, ptr = false;
 
@@ -321,7 +326,7 @@ function paintHeader(noSlide) {
   $('#greet').textContent = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night';
   const nm = $('#name'); if (document.activeElement !== nm) nm.textContent = st.name || tr('Wanderer');
   patch($('#tabs'), visTabs().map(([id, l], i) => `<button class="${id === route ? 'on' : ''}" data-act="go" data-v="${id}" title="${l} (${i + 1})">${l}${id === 'focus' && L.timer && L.timer.run ? '<i class="rec"></i>' : ''}</button>`).join('')); if (!noSlide) slideTab();
-  $('.gear').classList.toggle('on', route === 'settings'); $('#demoBtn').hidden = !DEMO && !st.demoBtn;
+  $('.gear').classList.toggle('on', route === 'settings'); $('#demoBtn').hidden = !DEMO;
   const t = typeof summaryTiles === 'function' ? summaryTiles() : [];
   patch($('#summary'), t.map(i => `<button class="sum ${i.hot ? 'hot' : ''}" data-act="go" data-v="${i.go}"><span>${esc(tr(i.l))}</span><b>${esc(tr(i.b))}</b></button>`).join(''));
 }

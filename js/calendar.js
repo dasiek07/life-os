@@ -6,11 +6,12 @@
    texture: you are solid, the other person is striped, together is half and half.
    ========================================================================== */
 const CV = [['circle', 'Day'], ['rings', 'Week circle'], ['week', 'Week'], ['month', 'Month']];
-let calK = '', calDrag = null, calPx = 0, calMh = 0, calWh = 0;
-const cDay = () => calK || today(), cView = () => CV.some(v => v[0] === L.cv) ? L.cv : 'circle', cWho = () => Pair.on && (L.cw === 'me' || L.cw === 'you') ? L.cw : 'both';
+let calDrag = null, calPx = 0, calMh = 0, calWh = 0;
+// one day for the whole calendar, kept in days.js
+const cDay = () => dDay(), cView = () => CV.some(v => v[0] === L.cv) ? L.cv : 'circle', cWho = () => Pair.on && (L.cw === 'me' || L.cw === 'you') ? L.cw : 'both';
 function cGo(k, view) {
-  const o = cDay(), d = k > o ? 1 : -1; calK = k === today() ? '' : k; hoverEv = null; if (view) { L.cv = view; saveL(); } render(false); if (k === o && !view || SET().motion !== 'full' || route !== 'calendar') return false;
-  const ring = cView() === 'circle' || cView() === 'rings', e = $(ring && !view ? '.cl-b .dial-wrap' : '.cl-b', panes.calendar.e);
+  const o = cDay(), d = k > o ? 1 : -1; dyK = k === today() ? '' : k; dyPop = 0; hoverEv = null; if (view) { L.cv = view; saveL(); } render(false); if (k === o && !view || SET().motion !== 'full' || route !== 'calendar') return false;
+  const ring = cView() === 'circle' || cView() === 'rings', e = $(ring && !view ? '.cl-b .dial-wrap' : '.cl-b,.dy-c .rw', panes.calendar.e);
   if (e) e.animate(view ? [{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }] : ring ? [{ opacity: .3, transform: `rotate(${d * 9}deg) scale(.985)` }, { opacity: 1, transform: 'none' }] : [{ opacity: .2, transform: `translateX(${d * 36}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' }); return false;
 }
 function cStep(d) { const v = cView(), k = cDay(); if (v === 'month') { const x = parseKey(k), m = new Date(x.getFullYear(), x.getMonth() + d, 1, 12); return cGo(dkey(new Date(m.getFullYear(), m.getMonth(), Math.min(x.getDate(), daysInMonth(m.getFullYear(), m.getMonth())), 12))); } return cGo(addDays(k, d * (v === 'circle' ? 1 : 7))); }
@@ -61,6 +62,7 @@ function calCenter() {
   if (v === 'rings' && calHalf()) { const d = cvDayOf(), n = dyMin(calBlocks(d)), f = calFoc(d).reduce((a, x) => a + x.b - x.a, 0); return [n ? dur(n) + ' planned' : 'Nothing planned', f ? dur(f) + ' focused' : '']; }
   if (v === 'rings') { let n = 0, f = 0; const ws = weekStart(k0); for (let i = 0; i < 7; i++) { n += dyMin(calBlocks(addDays(ws, i))); f += freeSum(addDays(ws, i)); } return [dur(n) + ' planned', f ? `${tr(Pair.on ? 'Free together' : 'Free')}: ${dur(f)}` : '']; }
   const l = calBlocks(k0); if (k0 === today()) return centerText(k0, l);
+  const fo = k0 < today() ? calFoc(k0).reduce((a, x) => a + x.b - x.a, 0) : 0; if (k0 < today()) return [l.length ? dur(dyMin(l)) + ' planned' : 'Nothing planned', fo ? dur(fo) + ' focused' : 'No focus logged'];
   const f = freeSum(k0); return [l.length ? dur(dyMin(l)) + ' planned' : 'Nothing planned', f ? `${tr(Pair.on ? 'Free together' : 'Free')}: ${dur(f)}` : l.length ? plural(l.length, 'block') : ''];
 }
 
@@ -69,12 +71,8 @@ function calLegend(k) {
   const by = {}; calFoc(k).forEach(x => { const q = x.w + '|' + x.t; (by[q] = by[q] || { ...x, m: 0 }).m += x.b - x.a; });
   return `<div class="legend"><span><i class="lg-plan"></i>Outer: plan</span><span><i class="lg-tk"></i>Timed task</span><span class="lg-in">Inner: focus</span>${Object.values(by).sort((a, b) => b.m - a.m).slice(0, 6).map(x => `<span><i class="${wCls(x)}" style="--c:${x.c};background-color:${x.w === 'you' ? 'transparent' : x.c}"></i>${esc(x.t)} ${dur(x.m)}${x.w === 'you' ? ' · ' + esc(Pair.name) : ''}</span>`).join('')}</div>`;
 }
-function calCircle(k) {
-  ro = noonTop(); const l = calBlocks(k), nm = nowMin(), isT = k === today(), names = ringNames(k, calPx, l), n = new Date(), dt = parseKey(k), [t1, t2] = calCenter();
-  const h = `<div class="cl-b rw"><div class="dial-wrap" data-ring="${k}">${dialOrbits(k)}<svg class="dial" viewBox="0 0 400 400">${dialSVG(k, { blocks: l, foc: calFoc(k) })}${names.lines}</svg><div class="dial-center"><div class="dc-time ${isT ? '' : 'w'}">${isT ? `${pad(n.getHours())}:${pad(n.getMinutes())}` : `${DAY3[dt.getDay()]} ${dt.getDate()}`}</div><div class="dc-label" id="clLab">${esc(tr(t1))}</div><div class="dc-sub" id="clSub">${esc(tr(t2))}</div></div></div>${names.html}</div>
-    ${calLegend(k)}<div class="cl-a">${l.map(b => `<button class="${isT && b.b <= nm ? 'past' : ''}" ${cAttr(b, k)} style="--c:${b.c}"><i class="${wCls(b)}"></i><b>${b.s}<small>${b.e}</small></b><span>${esc(b.n)}${b.w ? `<small>${esc(whoN(b.w))}</small>` : ''}</span></button>`).join('') || '<p class="hint">Nothing here yet. Hold a finger on the ring and pull to draw a block.</p>'}</div>`;
-  ro = 0; return h;
-}
+const cvSegs = () => `<div class="segs">${CV.map(([i, l]) => `<button class="seg ${cView() === i ? 'on' : ''}" data-act="c-view" data-v="${i}">${l}</button>`).join('')}</div>`;
+const whoBar = () => Pair.on ? `<div class="cwho">${[['both', 'Both', ''], ['me', 'Only me', 'w-me'], ['you', esc(Pair.name), 'w-you']].map(([i, l, c]) => `<button class="${cWho() === i ? 'on' : ''}" data-act="c-who" data-v="${i}">${c ? `<i class="${c}"></i>` : ''}${l}</button>`).join('')}<span><i class="w-both"></i>Together</span></div>` : '';
 
 // not enough room: what repeats every day goes first
 const calCut = (l, n) => { if (l.length <= n) return l; const c = l.filter(b => b.rep !== 'daily'); return (c.length ? c : l).slice(0, n - 1); };
@@ -144,7 +142,7 @@ ACT['c-plan'] = el => { const a = +el.dataset.a, b = Math.min(+el.dataset.b, a +
 function calSide(k) {
   const t = today(), from = k > t ? k : t, tog = [], fr = []; for (let i = 0; i < 21 && tog.length < 5; i++) { const d = addDays(t, i); calBlocks(d, 'both').forEach(b => { if (b.w === 'both' && (i || b.b > nowMin())) tog.push([b, d]); }); }
   for (let i = 0; i < 8 && fr.length < 5; i++) { const d = addDays(from, i), l = freeSpans(d, 90).sort((a, b) => (b[1] > 1020) - (a[1] > 1020) || (b[1] - b[0]) - (a[1] - a[0]))[0]; if (l) fr.push([d, l]); }
-  return `<section class="card cl-s"><div class="ch"><h2>${Pair.on ? 'You two' : 'You'}</h2>${Pair.on ? '<div class="daynav"><button class="ic" data-act="pair-wave" title="Send a small hello">Say hi</button><button class="ic" data-act="pair-open">Sharing</button></div>' : ''}</div>${calPeople()}
+  return `<section class="card cl-s"><div class="ch">${Pair.on && cView() === 'circle' ? sideSegs() : `<h2>${Pair.on ? 'You two' : 'You'}</h2>`}${Pair.on ? '<div class="daynav"><button class="ic" data-act="pair-wave" title="Send a small hello">Say hi</button><button class="ic" data-act="pair-open">Sharing</button></div>' : ''}</div>${calPeople()}
     <div class="list" data-scroll="cal-s">${Pair.on ? '' : `<div class="cinv"><div class="cinv-r"><i></i><i></i></div><b>Better with two</b><p>Connect with someone close. You see each other’s plans and focus here, find free time together and plan things for both of you.</p><button class="btn primary" data-act="pair-open">Connect someone</button></div>`}
       ${Pair.on ? `<h4>Together</h4>${tog.map(x => togRow(...x)).join('') || '<p class="hint">Nothing planned together yet. Pick a free time below.</p>'}` : ''}
       <h4>${Pair.on ? 'Both of you are free' : 'You are free'}</h4>${fr.map(([d, [a, b]]) => `<button class="cfr" data-act="c-plan" data-k="${d}" data-a="${b > 1080 && a < 1080 ? 1080 : a}" data-b="${b}"><span><b>${relDay(d)}</b><small>${fromMin(a)}–${fromMin(b)} · ${dur(b - a)}</small></span><em>Plan</em></button>`).join('') || '<p class="hint">No longer gap in the next days.</p>'}</div></section>`;
@@ -154,17 +152,19 @@ DRAWERS.tog = (id, k) => { const b = pairBlocks(k).find(x => x.id === id); if (!
 
 VIEWS.calendar = {
   html() {
-    const k = cDay(), v = cView(), d = parseKey(k), ws = weekStart(k), wd = Math.round(diffDays(ws, weekStart(today())) / 7), wide = v === 'week' || v === 'month', title = v === 'circle' ? longDate(d, d.getFullYear() !== new Date().getFullYear()) : v === 'month' ? `${MON[d.getMonth()]} ${d.getFullYear()}` : `${fmtDate(ws, { day: false })} – ${fmtDate(addDays(ws, 6), { day: false })}`, sub = v === 'circle' ? dyRel(k) : v === 'month' ? '' : wd === 0 ? 'This week' : wd === 1 ? 'Next week' : wd === -1 ? 'Last week' : wd > 0 ? `In ${wd} weeks` : `${-wd} weeks ago`;
+    if (cView() === 'circle') return Day.html();
+    const k = cDay(), v = cView(), d = parseKey(k), ws = weekStart(k), wd = Math.round(diffDays(ws, weekStart(today())) / 7), wide = v === 'week' || v === 'month', title = v === 'month' ? `${MON[d.getMonth()]} ${d.getFullYear()}` : `${fmtDate(ws, { day: false })} – ${fmtDate(addDays(ws, 6), { day: false })}`, sub = v === 'month' ? '' : wd === 0 ? 'This week' : wd === 1 ? 'Next week' : wd === -1 ? 'Last week' : wd > 0 ? `In ${wd} weeks` : `${-wd} weeks ago`;
     return `<div class="cl ${wide ? 'wide' : ''}"><section class="card cl-m h-orbit v-${v}" data-sw="cal"><div class="ch"><div class="daynav"><button class="ic" data-act="c-day" data-v="-1" aria-label="Earlier">‹</button><button class="ic" data-act="c-day" data-v="1" aria-label="Later">›</button>${k !== today() ? '<button class="ic" data-act="c-day" data-v="0">Today</button>' : ''}</div>
-        <div class="dy-t"><h2>${title}</h2><span class="meta">${sub}</span></div><div class="daynav"><div class="segs">${CV.map(([i, l]) => `<button class="seg ${v === i ? 'on' : ''}" data-act="c-view" data-v="${i}">${l}</button>`).join('')}</div></div></div>
-        ${v === 'circle' ? calCircle(k) : v === 'rings' ? calWeekRing(k) : v === 'week' ? calWeek(k) : calMonth(k)}
-        <div class="cl-f">${Pair.on ? `<div class="cwho">${[['both', 'Both', ''], ['me', 'Only me', 'w-me'], ['you', esc(Pair.name), 'w-you']].map(([i, l, c]) => `<button class="${cWho() === i ? 'on' : ''}" data-act="c-who" data-v="${i}">${c ? `<i class="${c}"></i>` : ''}${l}</button>`).join('')}<span><i class="w-both"></i>Together</span></div>` : ''}<button class="btn" data-act="plan-new" data-k="${k}">+ New block</button></div></section>${wide ? '' : calSide(k)}</div>`;
+        <div class="dy-t"><h2>${title}</h2><span class="meta">${sub}</span></div><div class="daynav">${cvSegs()}</div></div>
+        ${v === 'rings' ? calWeekRing(k) : v === 'week' ? calWeek(k) : calMonth(k)}
+        <div class="cl-f">${whoBar()}${v !== 'month' && ws <= today() ? `<button class="btn ghost" data-act="review-open" data-v="${ws}">Look back at this week</button>` : ''}<button class="btn" data-act="plan-new" data-k="${k}">+ New block</button></div></section>${wide ? '' : calSide(k)}</div>`;
   },
   mount(v, sw) {
     // turned the tablet or changed the window: the other layout takes over
     if (cView() === 'rings' && !!$('.cwv', v) !== calHalf()) patch(v, VIEWS.calendar.html());
-    const g = $('.cl', v); if (!g) return;
+    const g = $('.cl,.dy', v); if (!g) return;
     if (!g._on) { g._on = 1; g.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const t = e.target.closest('[data-ev]'); setHover(t ? t.dataset.ev : null); }); g.addEventListener('pointerleave', () => setHover(null)); }
+    if (cView() === 'circle') return Day.mount(v);
     // names and rows are laid out by the real size, so draw once more when it changes
     const w = $('.dial-wrap', v), c1 = $('.cmd', v), g1 = $('.cw-g', v), px = w ? Math.round(w.offsetWidth) : 0, mh = c1 ? c1.offsetHeight : 0, wh = g1 ? g1.offsetHeight : 0; let again = 0;
     if (px && Math.abs(px - calPx) > 6) { calPx = px; again = 1; } if (mh && Math.abs(mh - calMh) > 4) { calMh = mh; again = 1; } if (wh && Math.abs(wh - calWh) > 10) { calWh = wh; again = 1; } if (again) patch(v, VIEWS.calendar.html());

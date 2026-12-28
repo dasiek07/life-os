@@ -3,15 +3,18 @@
    SETTINGS — tabs, look, home, focus, targets, account & sync, data, guide
    Every choice lives in the one 'settings' record, so it syncs like the rest.
    ========================================================================== */
-const SECS = [['tabs', 'Tabs'], ['look', 'Look'], ['sound', 'Sound & language'], ['today', 'Today'], ['focus', 'Focus'], ['log', 'Body, Journal & Vault'], ['account', 'Account & sync'], ['data', 'Your data'], ['guide', 'How to use']];
+const SECS = [['main', 'The essentials'], ['account', 'Account & sync'], ['data', 'Your data & demo'], ['guide', 'How to use']];
+// everything else is one press further away
+const SECM = [['tabs', 'Tabs'], ['look', 'Look'], ['sound', 'Sound & language'], ['today', 'Today'], ['focus', 'Focus'], ['log', 'Body, Journal & Vault']];
 let setBack = 'today';
 ACT['settings-open'] = el => {
-  if (el && el.dataset && el.dataset.sec) { L.setSec = el.dataset.sec; saveL(); }
+  if (el && el.dataset && el.dataset.sec) { L.sec = el.dataset.sec; saveL(); }
   if (route === 'settings' && !(el && el.dataset && el.dataset.sec)) { go(setBack); return false; }
   if (route !== 'settings') setBack = route;
   go('settings'); return false;
 };
-ACT['set-sec'] = el => { L.setSec = el.dataset.v; saveL(); };
+ACT['set-sec'] = el => { L.sec = el.dataset.v; saveL(); };
+ACT['set-more'] = () => { L.setMore = !L.setMore; if (!L.setMore && SECM.some(s => s[0] === L.sec)) L.sec = 'main'; saveL(); };
 function setRefresh() { if (route === 'settings') render(false); }
 let authBusy = false, authMsg = '';
 
@@ -65,13 +68,36 @@ CHANGE['set-tags'] = el => { const l = [...new Set(el.value.split(',').map(s => 
 
 const auSel = (f, none) => `<select class="nin" data-ch="au-sel" data-f="${f}" aria-label="Music style">${none ? `<option value="">${none}</option>` : ''}${Object.entries(STYLES).map(([k, x]) => `<option value="${k}" ${AU.P[f] === k ? 'selected' : ''}>${x.n}</option>`).join('')}</select>`;
 /* ---------- sections ---------- */
+const setSel = (f, list) => `<select class="nin" data-ch="pref-s" data-f="${f}">${list.map(([v, n]) => `<option value="${v}" ${SET()[f] === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+const secBtn = (s, t) => `<button class="btn" data-act="set-sec" data-v="${s}">${t}</button>`;
+const demoOpt = () => opt('Demo mode', 'Nine months of sample data to look around in. Nothing you do there is saved, your own data waits.', sw(DEMO, 'data-act="demo-toggle"', 'Demo mode'));
+CHANGE['look-pick'] = el => { ACT['look-set']({ dataset: { v: el.value } }); };
 const SEC = {
+  // the choices people really make; each one also lives in its full section under More
+  main: () => { const s = SET(), at = PRESETS.findIndex(([, f]) => sameLook({ ...LOOK0(), ...f, size: s.size, motion: s.motion, intro: s.intro }, lookNow())); return `<h3>The essentials</h3><p class="hint">What most people change. Everything else is under More settings.</p>
+    <div class="sth">You</div>
+    ${opt('Your name', '', `<input class="nin wide" data-in="set-f" data-f="name" value="${esc(s.name)}" placeholder="Wanderer" autocomplete="off">`)}
+    ${opt('Language', '', `<div class="segs"><button class="seg ${PL ? '' : 'on'}" data-act="lang" data-v="en">English</button><button class="seg ${PL ? 'on' : ''}" data-act="lang" data-v="pl">Polski</button></div>`)}
+    ${opt('Timetable', 'Bring your classes in from an .ics file, for example from USOSweb', '<button class="btn" data-act="tt-open">Import timetable</button>')}
+    <div class="sth">The app</div>
+    ${opt('Tabs you see', 'Hidden tabs keep all their data', `<div class="tags">${tabList().filter(t => t[0] !== 'today').map(([id, on]) => `<button class="tg ${on ? 'on' : ''}" data-act="tab-vis" data-v="${id}">${TABN[id]}</button>`).join('')}</div>`)}
+    ${opt('Open the app on', '', setSel('start', [['last', 'Where I left off'], ...visTabs()]))}
+    ${opt('Look', 'A whole look in one choice', `<select class="nin" data-ch="look-pick">${at < 0 ? '<option selected disabled>My own</option>' : ''}${PRESETS.map(([n], i) => `<option value="${i}" ${i === at ? 'selected' : ''}>${n}</option>`).join('')}</select>${secBtn('look', 'Adjust')}`)}
+    ${opt('Size', 'Large needs a big window, or it stays normal', pick('size', [[90, 'Small'], [100, 'Normal'], [110, 'Large']]))}
+    ${opt('Animations', 'Calm keeps only short fades', pick('motion', [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']]))}
+    ${opt('Start animation', 'Click or press a key to skip it', pick('intro', [[1, 'Full'], [3, 'Record'], [2, 'Short'], [0, 'Off']]))}
+    <div class="sth">Sound</div>
+    ${opt('Background music', 'Played live by the app, so it never repeats the same way.', sw(AU.P.music, 'data-act="au-t" data-f="music"', 'Background music') + secBtn('sound', 'Styles'))}
+    ${opt('Sound effects', 'They play in the same key as the music', sw(AU.P.sfx, 'data-act="au-t" data-f="sfx"', 'Sound effects'))}
+    <div class="sth">Focus</div>
+    ${opt('Types of work', ftypes().map(t => esc(dn(t.n))).join(', '), secBtn('focus', 'Edit'))}
+    ${opt('Daily goal', 'Minutes. 0 turns it off.', numIn('focusGoal', 'min="0" max="960" step="15"'))}
+    <div class="sth">Look around</div>${demoOpt()}`; },
   tabs: () => `<h3>Tabs</h3><p class="hint">Show only what you use. Drag a row (or use the arrows) to change the order. Hidden tabs keep all their data.</p>
     <div class="tablist">${tabList().map(([id, on], i, l) => `<div class="tabrow ${on ? '' : 'off'}" data-drag="tabs" data-id="${id}" data-drop="tabs" data-to="${id}"><span class="grip"></span><b>${TABN[id]}</b><small>${TABD[id]}</small>
       <button class="ic" data-act="tab-move" data-v="${id}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="ic" data-act="tab-move" data-v="${id}" data-d="1" ${i < l.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>
       ${id === 'today' ? '<span class="always">always on</span>' : sw(on, `data-act="tab-vis" data-v="${id}"`, 'Show ' + TABN[id])}</div>`).join('')}</div>
-    ${opt('Open the app on', '', `<select class="nin" data-ch="pref-s" data-f="start"><option value="last" ${SET().start === 'last' ? 'selected' : ''}>Where I left off</option>${visTabs().map(([id, n]) => `<option value="${id}" ${SET().start === id ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
-    ${opt('Demo switch in the top bar', 'Turn it off when you no longer need it. You can still start the demo under Your data.', tog('demoBtn', 'Demo switch'))}`,
+    ${opt('Open the app on', '', `<select class="nin" data-ch="pref-s" data-f="start"><option value="last" ${SET().start === 'last' ? 'selected' : ''}>Where I left off</option>${visTabs().map(([id, n]) => `<option value="${id}" ${SET().start === id ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}`,
   look: () => `<h3>Look</h3><div class="sth">My looks</div>
     ${(SET().mine || []).length ? `<div class="mine">${SET().mine.map(m => { const g = { ...LOOK0(), ...m.f }, on = sameLook(g, lookNow()); return `<div class="mlk ${on ? 'on' : ''}">${lookBtn('', g, on, `data-act="look-mine" data-id="${m.id}" aria-label="${esc(m.n)}"`)}<input data-in="look-name" data-id="${m.id}" value="${esc(m.n)}" maxlength="26" autocomplete="off" aria-label="Name of this look"><div><button class="ic" data-act="look-mine" data-id="${m.id}">${on ? 'In use' : 'Use'}</button><button class="ic" data-act="look-over" data-id="${m.id}" title="Save what you see now under this name" ${on ? 'disabled' : ''}>Update</button><button class="ic" data-act="look-del" data-id="${m.id}" aria-label="Delete this look">×</button></div></div>`; }).join('')}</div>` : '<p class="hint">Change anything below until you like it, then save it here under a name.</p>'}
     <form class="adder looksave" data-form="look-save"><input placeholder="Name this look…" maxlength="26" autocomplete="off" aria-label="Name this look"><button class="btn primary">Save current look</button></form>
@@ -146,6 +172,7 @@ const SEC = {
     ${opt('Water goal', 'ml a day', numIn('waterGoal', 'min="250" step="250"'))}${opt('Sleep goal', 'Hours', numIn('sleepGoal', 'min="4" max="12" step="0.5"'))}${opt('Steps goal', 'A day', numIn('stepsGoal', 'min="1000" step="500"'))}
     ${opt('Year in moods', '', pick('yv', [['hills', 'Hills'], ['months', 'Hills by month'], ['wheel', 'Ring of light'], ['grid', 'Grid']]))}
     ${opt('Shown in the Vault', 'What you turn off stays saved, the Vault only leaves it out', chips('vshow', VSHOW()))}
+    ${opt('Colours of the Galaxy', '', pick('vcol', [['mood', 'Mood'], ['type', 'Type of work'], ['white', 'White']]))}
     ${opt('Question of the day', 'Shown above your journal line', tog('prompts', 'Question of the day'))}
     <div class="opt col"><div><b>Journal tags</b><small>Separate them with commas</small></div><textarea class="nin area" rows="2" data-ch="set-tags" aria-label="Journal tags">${esc(SET().jtags.map(dn).join(', '))}</textarea></div>
     ${opt('Currency', 'For the Money tab', `<input class="nin" data-in="set-f" data-f="currency" value="${esc(SET().currency)}" maxlength="4" autocomplete="off">`)}`,
@@ -159,7 +186,7 @@ const SEC = {
         <div class="frow"><button class="btn primary" ${authBusy ? 'disabled' : ''}>Sign in</button><button type="button" class="btn ghost" data-act="sign-up" ${authBusy ? 'disabled' : ''}>Create account</button></div></form>${authMsg ? `<p class="hint warn">${esc(authMsg)}</p>` : ''}`);
   },
   data: () => `<h3>Your data</h3>${DEMO ? '<p class="hint">Demo mode is on. Your own data is safe and comes back when you turn it off.</p>' : opt('Export', 'One file with everything in it', '<button class="btn" data-act="export">Export</button>') + opt('Import', 'Merges a file with what you have', '<label class="btn">Choose file…<input type="file" accept="application/json,.json" data-ch="import" hidden></label>')}
-    ${opt('Demo mode', 'Nine months of sample data. Nothing you do there is saved.', sw(DEMO, 'data-act="demo-toggle"', 'Demo mode'))}
+    ${demoOpt()}
     ${DEMO ? '' : opt('Erase this device', 'Export first if you are not sure', '<button class="btn danger" data-act="reset-local">Erase…</button>')}
     ${opt('Version', esc(document.querySelector('meta[name=lo-version]').content), '')}`,
   guide: () => `<h3>How to use Life OS</h3>${opt('Guided tour', 'Two minutes, right in the app', '<button class="btn primary" data-act="tour">Start the tour</button>')}
@@ -168,8 +195,8 @@ const SEC = {
 CHANGE['pref-s'] = el => { setSet({ [el.dataset.f]: el.value }); };
 VIEWS.settings = {
   html() {
-    const s = SEC[L.setSec] ? L.setSec : 'tabs';
-    return `<div class="set-page"><aside class="card tnav"><div class="ch"><h2>Settings</h2></div>${SECS.map(([v, l]) => `<button class="nv ${s === v ? 'on' : ''}" data-act="set-sec" data-v="${v}"><span>${l}</span></button>`).join('')}<button class="nv back" data-act="settings-open"><span>← Back to the app</span></button></aside>
+    const s = SEC[L.sec] ? L.sec : 'main', deep = SECM.some(x => x[0] === s), nv = ([v, l]) => `<button class="nv ${s === v ? 'on' : ''}" data-act="set-sec" data-v="${v}"><span>${l}</span></button>`;
+    return `<div class="set-page"><aside class="card tnav"><div class="ch"><h2>Settings</h2></div>${SECS.map(nv).join('')}<button class="nv more" data-act="set-more" aria-expanded="${!!(L.setMore || deep)}"><span>More settings</span><i>${L.setMore || deep ? '−' : '+'}</i></button>${L.setMore || deep ? SECM.map(nv).join('') : ''}<button class="nv back" data-act="settings-open"><span>← Back to the app</span></button></aside>
       <section class="card set-main"><div class="list s-${s}" data-scroll="set-${s}">${SEC[s]()}</div></section></div>`;
   }
 };

@@ -238,7 +238,7 @@ function tasksCard() {
   return `<section class="card h-tasks">
     <div class="ch"><h2>Tasks</h2><span class="meta">${done.length} of ${done.length + due.length} done today</span></div>
     <form class="adder" data-form="task-add" data-default="today"><input id="qTask" data-quick data-in="task-preview" placeholder="Add a task… e.g. lab report fri 14:00 !1" autocomplete="off"><button class="plus" aria-label="Add task">+</button></form>
-    <div class="qprev"></div>
+    <div class="qprev"></div>${weekStrip()}
     <div class="list" data-scroll="htasks">${body}</div>
   </section>`;
 }

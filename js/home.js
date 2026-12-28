@@ -214,7 +214,6 @@ function centerText(k, list) {
   return ['Day complete', blocks.length ? 'Nothing else planned' : 'Plan your day below'];
 }
 function paintCenter() {
-  if (route === 'days' && $('#dyLab')) { const [, x, y] = dayCenter(dDay()); $('#dyLab').textContent = x; $('#dySub').textContent = y; return; }
   if (route === 'calendar') { const z = $('#clLab'); if (z) { const [x, y] = calCenter(); z.textContent = x; $('#clSub').textContent = y; } return; }
   const l = $('#dcLabel'), s = $('#dcSub'); if (!l) return;
   const [a, b] = centerText(today()); l.textContent = a; s.textContent = b;
@@ -243,7 +242,7 @@ function handStrip(k) {
   if (st.hcheck) out.push(`<div class="hs hs-mood"><small>${d.mood != null ? 'Feeling ' + MOODS[d.mood].toLowerCase() : 'How are you?'}</small><div class="mm">${[0, 1, 2, 3, 4].map(i => `<button class="${d.mood === i ? 'on' : ''}" data-act="mood" data-k="${k}" data-v="${i}" title="${MOODS[i]}" aria-label="Mood: ${MOODS[i]}">${moon(MOON_F[i], 24)}</button>`).join('')}</div></div>
     <div class="hs hs-en"><small>${d.energy ? 'Energy: ' + ENERGY[d.energy - 1].toLowerCase() : 'Energy'}</small><div class="ee">${[1, 2, 3, 4, 5].map(i => `<button class="${d.energy >= i ? 'lit' : ''}" style="--h:${30 + i * 14}%" data-act="day-scale" data-k="${k}" data-f="energy" data-v="${i}" title="${ENERGY[i - 1]}" aria-label="Energy: ${ENERGY[i - 1]}"></button>`).join('')}</div></div>`);
   st.hstats.forEach(id => {
-    if (id === 'habits') { const hs = habits(); if (!hs.length) return; const n = hs.filter(h => h.days && h.days[k]).length; out.push(`<div class="hs hs-hab"><small>Habits ${n} of ${hs.length}</small><div class="hh">${hs.slice(0, 7).map(h => `<button class="${h.days && h.days[k] ? 'on' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${k}" data-tip="${esc(h.n)}" aria-label="${esc(h.n)}">${esc(h.n[0] || '·')}</button>`).join('')}</div></div>`); return; }
+    if (id === 'habits') { const hs = habits(); if (!hs.length) return; const n = hs.filter(h => h.days && h.days[k]).length; out.push(`<div class="hs hs-hab"><small ${isVis('habits') ? 'data-act="go" data-v="habits" class="lk"' : ''}>Habits ${n} of ${hs.length}</small><div class="hh">${hs.slice(0, 7).map(h => `<button class="${h.days && h.days[k] ? 'on' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${k}" data-tip="${esc(h.n)}" aria-label="${esc(h.n)}">${esc(h.n[0] || '·')}</button>`).join('')}</div></div>`); return; }
     const f = HST[id]; if (!f) return; const x = f(k);
     out.push(`<button class="hs" ${x.act || (x.go && isVis(x.go) ? `data-act="go" data-v="${x.go}"` : 'data-act="noop"')}><b>${esc(x.b)}</b><small>${esc(tr(x.s))}</small>${x.p != null ? `<i style="width:${clamp(x.p, 0, 100).toFixed(1)}%"></i>` : ''}</button>`);
   });
@@ -286,6 +285,7 @@ function dlRow(d) {
     <button class="chk" data-act="dl-done" data-id="${d.id}" title="Mark as done" aria-label="Mark as done"></button>
   </div>`;
 }
+const dlShort = k => { const x = parseKey(k); return dayMon(x.getDate(), x.getMonth()); };
 function deadlinesCard() {
   const L2 = openDl(), wk = addDays(today(), 7);
   const soon = L2.filter(d => d.d <= wk), later2 = L2.filter(d => d.d > wk);
@@ -293,10 +293,10 @@ function deadlinesCard() {
   return `<section class="card h-dl">
     <div class="ch"><h2>Deadlines</h2><span class="meta">${soon.length} this week</span></div>
     <div class="list" data-scroll="dl">${body}</div>
-    <form class="adder" data-form="dl-add"><input id="inDl" placeholder="What is due?" autocomplete="off"><input id="inDlDate" type="date" aria-label="Due date" value="${L.dlDate || addDays(today(), 7)}" data-ch="dl-date"><button class="plus" aria-label="Add deadline">+</button></form>
+    <form class="adder" data-form="dl-add"><input id="inDl" placeholder="What is due?" autocomplete="off"><label class="dlp" title="Due date"><span id="inDlTxt">${dlShort(L.dlDate || addDays(today(), 7))}</span><input id="inDlDate" type="date" aria-label="Due date" value="${L.dlDate || addDays(today(), 7)}" data-ch="dl-date"></label><button class="plus" aria-label="Add deadline">+</button></form>
   </section>`;
 }
-CHANGE['dl-date'] = el => { L.dlDate = el.value; saveL(); return false; };
+CHANGE['dl-date'] = el => { L.dlDate = el.value; saveL(); const t = $('#inDlTxt'); if (t && el.value) t.textContent = dlShort(el.value); return false; };
 FORM['dl-add'] = f => {
   const n = f.querySelector('#inDl').value.trim(), d = f.querySelector('#inDlDate').value;
   if (!n) { toast('Name the deadline first'); return false; }
@@ -342,7 +342,7 @@ function summaryTiles() {
   const open = tasksDueToday().length;
   const cut = s => s.length > 24 ? s.slice(0, 23) + '…' : s;
   const hs = habits(), all4 = {
-    habits: () => ({ go: 'goals', l: 'Habits today', b: `${hs.filter(h => h.days && h.days[k]).length} of ${hs.length}` }),
+    habits: () => ({ go: 'habits', l: 'Habits today', b: `${hs.filter(h => h.days && h.days[k]).length} of ${hs.length}` }),
     water: () => ({ go: 'body', l: 'Water', b: num(DAY(k).water || 0) + ' ml' }),
     money: () => ({ go: 'money', l: 'Balance', b: dec(balance(), 0) + ' ' + cur() }),
     streak: () => ({ go: 'journal', l: 'Journal streak', b: plural(checkStreak(), 'day') }),

@@ -12,6 +12,8 @@ const goalFrom = g => g.from || keyOf(g.created || Date.now());
 // share of the time between two days that is over; the last day counts whole
 const timeP = (a, b, now = Date.now()) => { const x = +parseKey(a).setHours(0, 0, 0, 0), y = +parseKey(addDays(b, 1)).setHours(0, 0, 0, 0); return y > x ? clamp((now - x) / (y - x) * 100, 0, 100) : 100; };
 const goalP = g => { const ms = g.ms || [], by = goalBy(g); return by === 'time' ? g.due ? Math.floor(timeP(goalFrom(g), g.due)) : 0 : by === 'num' ? g.tot > 0 ? Math.floor(clamp((+g.cur || 0) / g.tot * 100, 0, 100)) : 0 : by === 'ms' ? ms.length ? Math.round(ms.filter(m => m.d).length / ms.length * 100) : 0 : clamp(g.p || 0, 0, 100); };
+// what is really done. Time alone says nothing about it, so a goal that only counts days has no answer here
+const goalReal = g => { const ms = g.ms || []; return goalBy(g) !== 'time' ? goalP(g) : ms.length ? Math.round(ms.filter(m => m.d).length / ms.length * 100) : null; };
 // where the calendar says you should be, for goals that do not follow the time themselves
 function goalPace(g) { if (!g.due || goalBy(g) === 'time' || g.done) return null; const a = goalFrom(g), n = diffDays(g.due, a); if (n < 7) return null; const e = timeP(a, g.due), d = Math.round((goalP(g) - e) / 100 * n); return { e, d, t: Math.abs(d) <= Math.max(2, n * .05) ? 'on pace' : d > 0 ? `${plural(d, 'day')} ahead` : `${plural(-d, 'day')} behind` }; }
 const GSORT = { date: ['Nearest date', () => 0], prog: ['Most progress', (a, b) => goalP(b) - goalP(a)], low: ['Least progress', (a, b) => goalP(a) - goalP(b)], area: ['By area', (a, b) => String(a.cat).localeCompare(b.cat)], name: ['By name', (a, b) => a.n.localeCompare(b.n)] };
@@ -77,8 +79,6 @@ INPUT['goal-p'] = el => { const o = $('#gpOut'); if (o) o.textContent = el.value
 CHANGE['goal-f'] = el => {
   const g = R(el.dataset.id), f = el.dataset.f, x = { [f]: el.value }; if (!g) return false; const from = f === 'from' ? el.value : g.from, due = f === 'due' ? el.value : g.due;
   if ((f === 'from' || f === 'due') && from && due && due < from) { toast('The end has to be after the start'); return; }
-  // two dates mean: count the time, unless you already chose something else
-  if ((f === 'from' || f === 'due') && from && due && !g.by) { x.by = 'time'; toast('The percentage now follows the time'); }
   upd(g.id, x);
 };
 ACT['goal-by'] = el => { const g = R(el.dataset.id), v = el.dataset.v; if (!g) return false; const x = { by: v }; if (v === 'time' && !g.from) x.from = goalFrom(g); if (v === 'hand') x.p = goalP(g); if (v === 'num' && !g.tot) { x.tot = 10; x.cur = 0; } upd(g.id, x); };
@@ -119,10 +119,10 @@ DRAWERS.goal = id => {
     <label class="fl">Start<input type="date" data-ch="goal-f" data-f="from" data-id="${g.id}" value="${g.from || ''}"></label>
     <label class="fl">End<input type="date" data-ch="goal-f" data-f="due" data-id="${g.id}" value="${g.due || ''}"></label>
   </div>
-  <div class="gby"><h4>The percentage follows</h4><div class="segs">${[['time', 'Time'], ['ms', 'Steps'], ['num', 'A number'], ['hand', 'My hand']].map(([v, l]) => `<button class="seg ${by === v ? 'on' : ''}" data-act="goal-by" data-id="${g.id}" data-v="${v}">${l}</button>`).join('')}</div>
-    ${by === 'time' ? g.due ? `<div class="gtime"><i style="width:${p}%"></i></div><p class="hint">${gDays(g)}</p>` : '<p class="hint">Choose an end date above and it starts counting.</p>'
+  <div class="gby"><h4>Progress is measured by</h4><div class="segs">${[['ms', 'Steps'], ['num', 'A number'], ['hand', 'My hand'], ['time', 'Only time']].map(([v, l]) => `<button class="seg ${by === v ? 'on' : ''}" data-act="goal-by" data-id="${g.id}" data-v="${v}">${l}</button>`).join('')}</div>
+    ${by === 'time' ? g.due ? `<div class="gtime"><i style="width:${p}%"></i></div><p class="hint">${gDays(g)}. Good for a semester or a diet. For something you build, choose steps: time passes by itself, the work does not.</p>` : '<p class="hint">Choose an end date above and it starts counting.</p>'
     : by === 'num' ? `<div class="frow gnum"><label class="fl">Now<input type="number" min="0" step="any" data-ch="goal-num" data-f="cur" data-id="${g.id}" value="${+g.cur || 0}"></label><label class="fl">Of<input type="number" min="1" step="any" data-ch="goal-num" data-f="tot" data-id="${g.id}" value="${+g.tot || 0}"></label><label class="fl">What<input data-in="goal-unit" id="dUnit" data-id="${g.id}" value="${esc(g.unit || '')}" placeholder="books, km…" autocomplete="off"></label></div>`
-    : by === 'hand' ? `<label class="fl">Progress <b id="gpOut">${p}%</b><input type="range" class="rng" style="--v:${p}%" min="0" max="100" step="5" value="${p}" data-in="goal-p" data-id="${g.id}"></label>` : `<p class="hint">${ms.length ? `${ms.filter(m => m.d).length} of ${ms.length} steps are done` : 'Add the first step below.'}</p>`}${pc ? `<p class="hint">By the calendar you are ${pc.t}.</p>` : ''}</div>
+    : by === 'hand' ? `<label class="fl">Progress <b id="gpOut">${p}%</b><input type="range" class="rng" style="--v:${p}%" min="0" max="100" step="5" value="${p}" data-in="goal-p" data-id="${g.id}"></label>` : `<p class="hint">${ms.length ? `${ms.filter(m => m.d).length} of ${ms.length} steps are done` : 'Add the first step below.'}</p>`}${by === 'time' ? '' : goalBars(g)}${pc ? `<p class="hint">By the calendar you are ${pc.t}.</p>` : ''}</div>
   <label class="fl">Why it matters<textarea data-in="goal-why" data-id="${g.id}" rows="2" placeholder="The reason you will remember on a hard day">${esc(g.why || '')}</textarea></label>
   <div class="fl gms">Steps <small>${ms.length ? `${ms.filter(m => m.d).length} of ${ms.length}` : 'the small things that take you there'}</small>
     <div class="subs">${ms.map(m => `<div class="sub ${m.d ? 'done' : ''}"><button class="chk sm" data-act="ms-toggle" data-id="${g.id}" data-m="${m.id}" aria-label="Toggle milestone"></button><input class="msn" id="ms${m.id}" data-in="ms-name" data-id="${g.id}" data-m="${m.id}" value="${esc(m.t)}" autocomplete="off" aria-label="Step">${m.d ? `<small>${m.at ? fmtDate(keyOf(m.at), { day: false }) : ''}</small>` : `<label class="msd ${m.due ? 'set' : ''}">${m.due ? fmtDate(m.due, { day: false }) : 'date'}<input type="date" data-ch="ms-due" data-id="${g.id}" data-m="${m.id}" value="${m.due || ''}" aria-label="Date of this step"></label><button class="ic" data-act="ms-task" data-id="${g.id}" data-m="${m.id}" title="Make it a task for today">${msTask(g, m) ? 'task ✓' : '→ task'}</button>`}${ms.length > 1 ? `<button class="x" data-act="ms-up" data-id="${g.id}" data-m="${m.id}" aria-label="Move up">↑</button>` : ''}<button class="x" data-act="ms-del" data-id="${g.id}" data-m="${m.id}" aria-label="Remove milestone">×</button></div>`).join('')}</div>
@@ -152,13 +152,18 @@ function trail(g) {
     ${pc ? `<path class="tr-g" d="M${trailX(pc.e / 100).toFixed(1)} ${(trailY(pc.e / 100) - 9).toFixed(1)}v18"/>` : ''}${n && by === 'ms' ? '' : `<circle class="tr-w" cx="${trailX(p).toFixed(1)}" cy="${trailY(p).toFixed(1)}" r="7"/>`}</svg>`;
 }
 ACT['goal-step'] = el => { const g = R(el.dataset.id); if (!g) return false; const p = clamp((g.p || 0) + +el.dataset.v, 0, 100); upd(g.id, { p }); if (p === 100) toast('That is 100%. Mark the goal as achieved?'); };
+// two separate answers: how much is done and how much time is gone
+function goalBars(g) {
+  const r = goalReal(g), a = goalFrom(g); if (r == null || !g.due || g.due < a) return ''; const t = Math.floor(timeP(a, g.due)), row = (c, l, v) => `<div class="${c}"><span>${l}</span><i><b style="width:${v}%"></b></i><em>${v}%</em></div>`;
+  const pc = goalPace(g); return `<div class="gt2" ${pc ? `data-tip="${esc(`By the calendar you are ${pc.t}`)}"` : ''}>${row('p', 'Done', r)}${row('t', 'Time', t)}</div>`;
+}
 function goalCard(g) {
   const p = goalP(g), ms = g.ms || [], next = ms.find(m => !m.d), x = g.due ? diffDays(g.due) : null;
   const by = goalBy(g), pc = goalPace(g), unit = g.unit ? ' ' + esc(g.unit) : '';
   const due = x == null ? '' : x < 0 ? `${plural(-x, 'day')} over` : x === 0 ? 'due today' : `${plural(x, 'day')} left`;
   return `<article class="gc" style="--c:${areaCol(g.cat)}" data-act="goal-open" data-id="${g.id}">
-    <header><span class="gc-i">${svgI(GICO[g.cat] || GICO.Skills)}</span><div><b>${esc(g.n)}</b><small>${esc(g.cat || '')}${due ? ` · <em class="${x < 0 ? 'over' : ''}">${due}</em>` : ''}${pc ? ` · <em>${pc.t}</em>` : ''}</small></div><strong>${p}<i>%</i></strong></header>
-    ${trail(g)}
+    <header><span class="gc-i">${svgI(GICO[g.cat] || GICO.Skills)}</span><div><b>${esc(g.n)}</b><small>${esc(g.cat || '')}${due ? ` · <em class="${x < 0 ? 'over' : ''}">${due}</em>` : ''}</small></div><strong>${p}<i>%</i>${by === 'time' ? '<small>of the time</small>' : ''}</strong></header>
+    ${trail(g)}${goalBars(g)}
     ${by === 'num' ? `<div class="gc-m"><button class="btn" data-act="goal-add1" data-id="${g.id}" data-v="-1" aria-label="Less progress">−</button><span><b>${gNum(g.cur)}</b> of ${gNum(g.tot)}${unit}</span><button class="btn" data-act="goal-add1" data-id="${g.id}" data-v="1" aria-label="More progress">+</button></div>` : ''}
     ${by === 'num' && p < 100 ? '' : next ? `<div class="gc-w"><button class="gc-n" data-act="ms-toggle" data-id="${g.id}" data-m="${next.id}"><i></i><span><small>Next step${next.due ? ` · ${relDay(next.due)}` : ''}</small>${esc(next.t)}</span></button><button class="gc-t" data-act="ms-task" data-id="${g.id}" data-m="${next.id}" data-tip="${msTask(g, next) ? 'Already in your tasks' : 'Make it a task for today'}" aria-label="Make it a task for today">${svgI(msTask(g, next) ? '<path d="M6 12.500l4 4L18 8"/>' : '<path d="M5 12h13M13 6.500l5.500 5.500-5.500 5.500"/>')}</button></div>`
       : by === 'time' && p < 100 ? `<div class="gc-m t"><span>${gDays(g)}</span><span>until ${fmtDate(g.due, { day: false })}</span></div>`
@@ -178,18 +183,38 @@ function habitHeat(h) {
 ACT['habit-col'] = el => { upd(el.dataset.id, { c: el.dataset.v }); };
 VIEWS.goals = {
   html() {
-    const so = GSORT[L.gSort] ? L.gSort : 'date', gs = activeGoals().sort(GSORT[so][1]), ach = all('goal').filter(g => g.done).sort((a, b) => b.doneAt - a.doneAt), hs = habits(), k = today(), d7 = [...Array(7)].map((_, i) => addDays(k, i - 6)), n = hs.filter(h => h.days && h.days[k]).length;
-    const wkDone = hs.reduce((a, h) => a + Math.min(h.target || 7, habitWeek(h)), 0), wkGoal = hs.reduce((a, h) => a + (h.target || 7), 0);
-    return `<div class="gp">
-      <section class="card gp-t"><div class="ch"><h2>Habits today</h2><span class="meta">${hs.length ? n === hs.length ? 'every one done' : `${n} of ${hs.length} done` : ''}</span></div>
-        <div class="hbs">${hs.map(h => habitBtn(h, k)).join('') || empty('Add a habit on the right. It becomes a button here.')}</div></section>
+    const so = GSORT[L.gSort] ? L.gSort : 'date', gs = activeGoals().sort(GSORT[so][1]), ach = all('goal').filter(g => g.done).sort((a, b) => b.doneAt - a.doneAt);
+    return `<div class="gp one">
       <section class="card gp-g g-goals"><div class="ch"><h2>Goals</h2><span class="meta">${gs.length} active${ach.length ? ` · ${ach.length} achieved` : ''}</span>${gs.length > 1 ? `<select class="tsel gso" data-ch="goal-sort" aria-label="Order of the goals">${Object.keys(GSORT).map(x => `<option value="${x}" ${x === so ? 'selected' : ''}>${GSORT[x][0]}</option>`).join('')}</select>` : ''}</div>
         <div class="list" data-scroll="gp-g"><div class="gcs">${gs.map(goalCard).join('')}</div>${gs.length ? '' : `<div class="tk0"><b>What do you want to reach?</b><small>Write it below. Then add a few small steps, and the trail draws itself.</small></div>`}
           ${ach.length ? `<button class="more" data-act="goals-achieved">${L.gAch ? 'Hide' : 'Show'} achieved (${ach.length})</button>${L.gAch ? `<div class="ach">${ach.map(g => `<button class="achip" data-act="goal-open" data-id="${g.id}" style="--c:${areaCol(g.cat)}">${esc(g.n)} <small>${fmtDate(keyOf(g.doneAt), { day: false })}</small></button>`).join('')}</div>` : ''}` : ''}</div>
-        <form class="adder" data-form="goal-add"><input id="inGoal" data-quick placeholder="A new goal…" autocomplete="off" aria-label="New goal"><select aria-label="Area">${GCATS.map(c => `<option>${c}</option>`).join('')}</select><button class="plus" aria-label="Add goal">+</button></form></section>
-      <section class="card gp-w g-habits"><div class="ch"><h2>Last seven days</h2><span class="meta">week ${wkGoal ? Math.round(wkDone / wkGoal * 100) : 0}%</span></div>
-        <div class="list" data-scroll="gp-w"><div class="hw hw-h"><span></span>${d7.map(d => `<span class="${d === k ? 'td' : ''}">${DS[parseKey(d).getDay()]}<small>${parseKey(d).getDate()}</small></span>`).join('')}</div>
-          ${hs.map(h => `<div class="hw" style="--c:${habCol(h)}"><button class="hw-n" data-act="habit-open" data-id="${h.id}"><b>${esc(h.n)}</b><small>${(h.target || 7) === 7 ? 'daily' : h.target + '× week'}</small></button>${d7.map(d => `<button class="hcell ${h.days && h.days[d] ? 'on' : ''} ${d === k ? 'td' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${d}" data-tip="${fmtDate(d)}" aria-label="${esc(h.n)} on ${fmtDate(d)}"></button>`).join('')}</div>`).join('') || empty('Add a habit to start tracking.')}</div>
-        <form class="adder" data-form="habit-add"><input id="inHabit" placeholder="A new habit…" autocomplete="off" aria-label="New habit"><select aria-label="Target">${[7, 6, 5, 4, 3, 2, 1].map(x => `<option value="${x}">${x === 7 ? 'Daily' : x + '× week'}</option>`).join('')}</select><button class="plus" aria-label="Add habit">+</button></form></section></div>`;
+        <form class="adder" data-form="goal-add"><input id="inGoal" data-quick placeholder="A new goal…" autocomplete="off" aria-label="New goal"><select aria-label="Area">${GCATS.map(c => `<option>${c}</option>`).join('')}</select><button class="plus" aria-label="Add goal">+</button></form></section></div>`;
   }
+};
+
+/* ---------- Habits tab ----------
+   Today on top, one tap each. Below it the last weeks, one row per habit, and how the weeks went. */
+const habFrom = h => Object.keys(h.days || {}).concat(keyOf(h.created || Date.now())).sort()[0];
+const habN = () => innerWidth <= 760 ? 7 : innerWidth <= 1100 ? 14 : innerWidth < 1500 ? 21 : 28;
+let habShown = 0;
+// share of what was meant to happen in a week, for the habits that existed then
+function habitShare(ws) { const l = habits().filter(h => habFrom(h) <= addDays(ws, 6)), g = l.reduce((a, h) => a + (h.target || 7), 0); return g ? Math.round(l.reduce((a, h) => a + Math.min(h.target || 7, habitWeek(h, ws)), 0) / g * 100) : null; }
+VIEWS.habits = {
+  html() {
+    const hs = habits(), k = today(), nd = habShown = habN(), ds = [...Array(nd)].map((_, i) => addDays(k, i - nd + 1)), n = hs.filter(h => h.days && h.days[k]).length, ws = weekStart(k), now = habitShare(ws);
+    const wk = [...Array(12)].map((_, i) => addDays(ws, (i - 11) * 7)).map(w => [w, habitShare(w)]), rate = hs.filter(h => diffDays(k, habFrom(h)) >= 14).map(h => [h, habitRate(h)]).sort((a, b) => b[1] - a[1]), best = rate[0], low = rate.length > 1 ? rate[rate.length - 1] : null;
+    const say = (h, l, t) => `<button class="hsay" style="--c:${habCol(h)}" data-act="habit-open" data-id="${h.id}"><i></i><span><small>${l}</small><b>${esc(h.n)}</b></span><em>${t}</em></button>`;
+    return `<div class="gp hp">
+      <section class="card gp-t"><div class="ch"><h2>Habits today</h2><span class="meta">${hs.length ? n === hs.length ? 'every one done' : `${n} of ${hs.length} done` : ''}</span></div>
+        <div class="hbs">${hs.map(h => habitBtn(h, k)).join('') || empty('Add your first habit below. It becomes a button here.')}</div></section>
+      <section class="card gp-w g-habits"><div class="ch"><h2>${nd === 7 ? 'Last seven days' : `Last ${nd / 7} weeks`}</h2><span class="meta">Forgot one? Tap the day</span></div>
+        <div class="list" data-scroll="gp-w" style="--n:${nd}"><div class="hw hw-h"><span></span>${ds.map(d => `<span class="${d === k ? 'td' : ''} ${parseKey(d).getDay() === 1 ? 'hwm' : ''}">${DS[parseKey(d).getDay()]}<small>${parseKey(d).getDate()}</small></span>`).join('')}<span class="hw-s">in a row</span></div>
+          ${hs.map(h => `<div class="hw" style="--c:${habCol(h)}"><button class="hw-n" data-act="habit-open" data-id="${h.id}"><b>${esc(h.n)}</b><small>${(h.target || 7) === 7 ? 'daily' : h.target + '× week'}</small></button>${ds.map(d => `<button class="hcell ${h.days && h.days[d] ? 'on' : ''} ${d === k ? 'td' : ''} ${parseKey(d).getDay() === 1 ? 'hwm' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${d}" data-tip="${fmtDate(d)}" aria-label="${esc(h.n)} on ${fmtDate(d)}"></button>`).join('')}<span class="hw-s">${streakTxt(h)}</span></div>`).join('') || empty('Small things work best: ten minutes of reading, a glass of water, a walk.')}</div>
+        <form class="adder" data-form="habit-add"><input id="inHabit" placeholder="A new habit…" autocomplete="off" aria-label="New habit"><select aria-label="Target">${[7, 6, 5, 4, 3, 2, 1].map(x => `<option value="${x}">${x === 7 ? 'Daily' : x + '× week'}</option>`).join('')}</select><button class="plus" aria-label="Add habit">+</button></form></section>
+      <section class="card gp-s"><div class="ch"><h2>This week</h2><span class="meta">of what you planned</span></div>
+        <div class="hp-r">${ring(now || 0, 132, 9, `<b class="hpn">${now || 0}%</b>`)}</div>
+        <h4>The last twelve weeks</h4><div class="hbars" role="img" aria-label="Habits done each week">${wk.map(([w, v], i) => `<span class="${i === 11 ? 'on' : ''}" data-tip="${esc(`${fmtDate(w, { day: false })} – ${fmtDate(addDays(w, 6), { day: false })}: ${v == null ? '–' : v + '%'}`)}"><i style="height:${v || 0}%"></i></span>`).join('')}</div><div class="hbar-l"><span>${fmtDate(wk[0][0], { day: false })}</span><span>now</span></div>
+        <div class="hsays">${best ? say(best[0], 'Strongest this month', best[1] + '%') : ''}${low && low[1] < 80 ? say(low[0], 'Needs some care', low[1] + '%') : ''}</div></section></div>`;
+  },
+  mount(v) { if (habShown !== habN()) patch(v, VIEWS.habits.html()); }
 };

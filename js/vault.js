@@ -75,11 +75,24 @@ function firstDay() {
 /* ---------- galaxy ---------- */
 let gal = null;
 let galSig = [], glowC = null;
+/* colours of the galaxy: how a day felt, or what you mostly worked on */
+const GMOOD = ['#7f86d9', '#8fb4e8', '#c9ccd6', '#93d6ae', '#ecd58a'];
+const galCol = (k, d) => { const v = SET().vcol; if (v === 'mood') return d && d.mood != null && vOn('journal') ? GMOOD[d.mood] : ''; if (v === 'type') { const t = vOn('focus') && byType(sessOn(k))[0]; return t ? t.t.c : ''; } return '#ffffff'; };
+const glowCs = new Map();
+function glowOf(c) {
+  if (!c || c === '#ffffff') return glowDot(); if (glowCs.has(c)) return glowCs.get(c); if (glowCs.size > 40) glowCs.clear(); const e = document.createElement('canvas'); e.width = e.height = 64; const g = e.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, c + 'a6'); r.addColorStop(.35, c + '4d'); r.addColorStop(1, c + '00'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); glowCs.set(c, e); return e;
+}
+function galLegend() {
+  const v = SET().vcol, seg = `<div class="segs">${[['mood', 'Mood'], ['type', 'Type of work'], ['white', 'White']].map(([x, l]) => `<button class="seg ${v === x ? 'on' : ''}" data-act="pref" data-f="vcol" data-v="${x}">${l}</button>`).join('')}</div>`;
+  return `<div class="vleg gl2">${seg}${v === 'mood' ? MOODS.map((m, i) => `<span><i class="gd" style="background:${GMOOD[i]}"></i>${m}</span>`).join('') : v === 'type' ? ftypes().map(t => `<span><i class="gd" style="background:${typeOf(t.id).c}"></i>${esc(dn(t.n))}</span>`).join('') : ''}<span class="gl-h">bigger: more happened</span></div>`;
+}
 function glowDot() { if (glowC) return glowC; glowC = document.createElement('canvas'); glowC.width = glowC.height = 64; const g = glowC.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(215,225,255,.5)'); r.addColorStop(1, 'rgba(215,225,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return glowC; }
 function drawGalaxy(cv, intro) {
   const box = cv.parentElement, dpr = Math.min((devicePixelRatio || 1) * Z, 2) * Math.min(gz.s, 3), W = box.clientWidth, H = box.clientHeight;
   // nothing it shows has changed? then leave the picture alone
-  const sg = [cv, index(), W, H, L.vDay, L.vLayer, today(), Math.min(gz.s, 3)]; if (!intro && sg.every((v, i) => v === galSig[i])) return; galSig = sg;
+  const sg = [cv, index(), W, H, L.vDay, L.vLayer, today(), Math.min(gz.s, 3), SET().vcol]; if (!intro && sg.every((v, i) => v === galSig[i])) return; galSig = sg;
+  if (W < 80 || H < 80) { galSig = []; return; }
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
   const t0 = today(), f = firstDay(), span = Math.max(1, diffDays(t0, f) + 1), N = Math.max(span, 60);
@@ -91,7 +104,7 @@ function drawGalaxy(cv, intro) {
     const k = addDays(t0, -(N - 1 - i));
     const th = Math.sqrt(2 * (i + 2) * sArc / a) + 0.6, r = a * th;
     const sc = k >= f ? (SM[k] || 0) : -1, d = R('day:' + k);
-    stars.push({ k, x: cx + Math.cos(th) * r, y: cy + Math.sin(th) * r, sc, mood: d ? d.mood : null, line: !!(d && d.line), th, r });
+    stars.push({ k, x: cx + Math.cos(th) * r, y: cy + Math.sin(th) * r, sc, mood: d ? d.mood : null, line: !!(d && d.line), c: k >= f ? galCol(k, d) : '', th, r });
   }
   const run = (gal ? gal.run : 0) + 1; gal = { stars, cv, W, H, run };
   const maxSc = Math.max(4, ...stars.map(s => s.sc));
@@ -119,9 +132,9 @@ function drawGalaxy(cv, intro) {
       const k = s.k, first = parseKey(k).getDate() === 1;
       if (first) { x.fillStyle = 'rgba(255,255,255,.38)'; x.font = '10px Inter, sans-serif'; x.textAlign = 'center'; const ox = Math.cos(s.th) * 14, oy = Math.sin(s.th) * 14; x.fillText(MON3[parseKey(k).getMonth()], s.x + ox, s.y + oy + 3); }
       if (s.sc < 0) { x.fillStyle = 'rgba(255,255,255,.16)'; x.beginPath(); x.arc(s.x, s.y, 1, 0, 6.283); x.fill(); return; }
-      const q = s.sc / maxSc, rad = 1.1 + q * 4.2, al = s.sc ? .35 + q * .65 : .16;
-      if (s.sc) { x.globalAlpha = al; x.drawImage(glowDot(), s.x - rad * 3.2, s.y - rad * 3.2, rad * 6.4, rad * 6.4); x.globalAlpha = 1; }
-      x.fillStyle = `rgba(255,255,255,${al})`; x.beginPath(); x.arc(s.x, s.y, rad, 0, 6.283); x.fill();
+      const q = s.sc / maxSc, tint = s.c && s.c !== '#ffffff', rad = (tint ? 1.7 : 1.1) + q * 4.2, al = !s.sc ? .16 : tint ? .62 + q * .38 : s.c ? .35 + q * .65 : .3;
+      if (s.sc) { const z = tint ? 4.4 : 3.2; x.globalAlpha = al; x.drawImage(glowOf(s.c), s.x - rad * z, s.y - rad * z, rad * z * 2, rad * z * 2); }
+      x.globalAlpha = al; x.fillStyle = s.sc && tint ? s.c : '#fff'; x.beginPath(); x.arc(s.x, s.y, rad, 0, 6.283); x.fill(); x.globalAlpha = 1;
       if (s.line) { x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1; x.beginPath(); x.arc(s.x, s.y, rad + 2.6, 0, 6.283); x.stroke(); }
       if (k === t0) { x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.2; x.beginPath(); x.arc(s.x, s.y, rad + 6, 0, 6.283); x.stroke(); }
       if (k === sel) { x.strokeStyle = '#b8937f'; x.lineWidth = 1.6; x.beginPath(); x.arc(s.x, s.y, rad + 4, 0, 6.283); x.stroke(); }
@@ -244,6 +257,7 @@ function searchAll(q) {
   all('tx').forEach(t => { if (hit(t.note) || hit(t.cat)) out.push({ k: t.date, kind: 'money', text: t.note || t.cat, sub: `${t.kind === 'in' ? '+' : '−'}${dec(Math.abs(t.amt))} ${c}` }); });
   all('goal').forEach(g => { if (hit(g.n) || hit(g.why) || (g.ms || []).some(m => hit(m.t))) out.push({ k: keyOf(g.created || Date.now()), kind: 'goal', text: g.n, sub: g.done ? 'achieved' : goalP(g) + '%' }); });
   all('dl').forEach(d => { if (hit(d.n) || hit(d.notes)) out.push({ k: d.d, kind: 'deadline', text: d.n, sub: d.done ? 'done' : 'due' }); });
+  all('wkr').forEach(w => { if (hit(w.line) || hit(w.next)) out.push({ k: addDays(w.date, 6), kind: 'journal', text: w.line || w.next, sub: 'the whole week' }); });
   all('wo').forEach(w => { if (hit(w.kind) || hit(w.note)) out.push({ k: w.date, kind: 'body', text: `${w.kind} · ${dur(w.min)}`, sub: w.note || '' }); });
   all('plan').forEach(p => { if (hit(p.n)) out.push({ k: p.date, kind: 'plan', text: p.n, sub: `${p.s}–${p.e} · ${REP[p.rep || 'once'].toLowerCase()}` }); });
   return out.filter(x => vOn(x.kind)).sort((a, b) => b.k.localeCompare(a.k)).slice(0, 150);
@@ -267,6 +281,7 @@ VIEWS.vault = {
       head = `<div class="mnv">${view === 'galaxy' ? `<h2>${plural(diffDays(today(), firstDay()) + 1, 'day')}</h2>` : `<button class="ic" data-act="v-step" data-v="-1" aria-label="Earlier">‹</button><h2>${view === 'year' ? y : MON[m - 1] + ' ' + y}</h2><button class="ic" data-act="v-step" data-v="1" ${(view === 'year' ? String(y) >= nowM.slice(0, 4) : mk >= nowM) ? 'disabled' : ''} aria-label="Later">›</button>${k !== today() || mk !== nowM ? '<button class="ic" data-act="v-step" data-v="0">Today</button>' : ''}`}</div>
         <div class="daynav">${view === 'diary' ? '' : `<select class="tsel" data-ch="v-layer" aria-label="What the brightness shows" title="What the brightness shows">${LAYERS.filter(([i]) => i === 'all' || vOn(i)).map(([i, l]) => `<option value="${i}" ${(L.vLayer || 'all') === i ? 'selected' : ''}>${l}</option>`).join('')}</select>`}<div class="segs">${[['diary', 'Diary'], ['month', 'Month'], ['year', 'Year'], ['galaxy', 'Galaxy']].map(([v, l]) => `<button class="seg ${view === v ? 'on' : ''}" data-act="v-view" data-v="${v}">${l}</button>`).join('')}</div></div>`;
       main = view === 'galaxy' ? '<div class="gx"><canvas id="galaxy"></canvas><div class="gtip" id="gtip"></div></div>' : view === 'year' ? vaultYear(y) : view === 'month' ? vaultMonth(mk) : vaultDiary(mk);
+      if (view === 'galaxy') main += galLegend();
       if (view === 'year' || view === 'month') main += `<div class="vleg"><span class="vlh">quiet <i style="--a:.08"></i><i style="--a:.25"></i><i style="--a:.45"></i><i style="--a:.7"></i> full</span>${view === 'month' ? ['task', 'focus', 'habit', 'journal', 'body', 'money', 'deadline', 'goal'].filter(vOn).map(z => `<span><i class="k-${z}"></i>${VKINDS[z]}</span>`).join('') : ''}</div>`;
     }
     return `<div class="vp">
