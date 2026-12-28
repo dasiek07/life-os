@@ -201,7 +201,6 @@ DRAWERS.task = id => {
     <select class="tsel wide" data-ch="task-rep" data-id="${t.id}" aria-label="Repeat">${[['', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday'], ['weekly', 'Every week'], ['monthly', 'Every month'], ...(t.rep && t.rep[0] === 'd' && t.rep !== 'daily' ? [[t.rep, REPT[t.rep]]] : [])].map(([v, l]) => `<option value="${v}" ${(t.rep || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <small class="dhint">Give it a time and it appears on your day orbit.${timeOnTask(t) ? ` You have spent ${dur(timeOnTask(t))} on it so far.` : ''}</small>
   </div>
-  <div class="dsec"><h4>How long it takes</h4><div class="segs">${PLD.map(m => `<button class="seg ${estOf(t) === m ? 'on' : ''}" data-act="task-est" data-id="${t.id}" data-v="${m}">${dur(m)}</button>`).join('')}</div></div>
   <div class="dsec"><h4>Priority</h4><div class="segs">${pr}</div></div>
   <div class="dsec"><h4>Tag</h4>
     <div class="dtag"><span>#</span><input id="dTag" data-in="task-tag" data-id="${t.id}" value="${esc(t.tag || '')}" placeholder="study, robot, home…" autocomplete="off" aria-label="Tag"></div>

@@ -157,7 +157,7 @@ const SEC = {
     ${opt('Mood and energy under the ring', '', tog('hcheck', 'Mood and energy'))}
     ${opt('Numbers under the ring', 'Four or five look best', chips('hstats', Object.entries(HSTN)))}
     ${opt('Cards at the sides', '', chips('home', [['tasks', 'Tasks'], ['dl', 'Deadlines'], ['focus', 'Focus']]))}
-    ${opt('Boxes in the top right', 'Click one in the header to jump to it. The Today page leaves out what it already shows.', chips('tiles', [['tasks', 'Tasks today'], ['focus', 'Focus today'], ['next', 'Next up'], ['due', 'Due soon'], ['habits', 'Habits'], ['water', 'Water'], ['money', 'Balance'], ['streak', 'Journal streak']]))}
+    ${opt('Boxes in the top right', 'Click one in the header to jump to it', chips('tiles', [['tasks', 'Tasks today'], ['focus', 'Focus today'], ['next', 'Next up'], ['due', 'Due soon'], ['habits', 'Habits'], ['water', 'Water'], ['money', 'Balance'], ['streak', 'Journal streak']]))}
     ${opt('Your name', 'You can also click it in the header', `<input class="nin wide" data-in="set-f" data-f="name" value="${esc(SET().name)}" placeholder="Wanderer" autocomplete="off">`)}`,
   focus: () => `<h3>Focus</h3><div class="opt col"><div><b>Types of work</b><small>Tap a dot to change its colour. Rename freely, old blocks follow.</small></div>
     <div class="ftl">${ftypes().map((t, i) => `<div class="ftr"><button class="tdot big" style="--c:${tcol(t, i)}" data-act="ft-pal" data-id="${t.id}" title="Change the colour" aria-label="Change the colour"></button><input data-in="ft-name" data-id="${t.id}" value="${esc(dn(t.n))}" autocomplete="off" aria-label="Type name"><button class="ic" data-act="ft-up" data-id="${t.id}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="ic" data-act="ft-del" data-id="${t.id}" aria-label="Remove">×</button></div>${ftOpen === t.id ? `<div class="ftc">${ftSwatches(t, i)}</div>` : ''}`).join('')}
@@ -186,8 +186,8 @@ const SEC = {
         <div class="frow"><button class="btn primary" ${authBusy ? 'disabled' : ''}>Sign in</button><button type="button" class="btn ghost" data-act="sign-up" ${authBusy ? 'disabled' : ''}>Create account</button></div></form>${authMsg ? `<p class="hint warn">${esc(authMsg)}</p>` : ''}`);
   },
   data: () => `<h3>Your data</h3>${DEMO ? '<p class="hint">Demo mode is on. Your own data is safe and comes back when you turn it off.</p>' : opt('Export', 'One file with everything in it', '<button class="btn" data-act="export">Export</button>') + opt('Import', 'Merges a file with what you have', '<label class="btn">Choose file…<input type="file" accept="application/json,.json" data-ch="import" hidden></label>')}
-    ${bkSec()}<div class="sth">More</div>${demoOpt()}
-    ${DEMO ? '' : opt('Erase this device', 'The backups on it go too. Export first if you are not sure', '<button class="btn danger" data-act="reset-local">Erase…</button>')}
+    ${demoOpt()}
+    ${DEMO ? '' : opt('Erase this device', 'Export first if you are not sure', '<button class="btn danger" data-act="reset-local">Erase…</button>')}
     ${opt('Version', esc(document.querySelector('meta[name=lo-version]').content), '')}`,
   guide: () => `<h3>How to use Life OS</h3>${opt('Guided tour', 'Two minutes, right in the app', '<button class="btn primary" data-act="tour">Start the tour</button>')}
     <div class="guide">${GUIDE.map(([t, l]) => `<div><h4>${t}</h4><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('')}</div>`,
@@ -230,7 +230,7 @@ ACT.export = () => {
 ACT['reset-local'] = () => {
   if (DEMO) return false;
   if (!confirm(Sync.user ? 'Erase Life OS data on this device? Your synced copy stays on the server and comes back when you sign in.' : 'Erase ALL Life OS data on this device? This cannot be undone — export first if unsure.')) return false;
-  WIPE = true; localStorage.removeItem(KEY); localStorage.removeItem(LKEY); if (Bk.db) Bk.db.close(); try { indexedDB.deleteDatabase('lifeos-backup'); } catch (e) {} setTimeout(() => location.reload(), 150); return false;
+  WIPE = true; localStorage.removeItem(KEY); localStorage.removeItem(LKEY); location.reload(); return false;
 };
 CHANGE.import = el => {
   const file = el.files && el.files[0]; if (!file) return false;
@@ -242,7 +242,7 @@ CHANGE.import = el => {
     else { toast('Unknown file — export from Life OS first'); return; }
     const n = Object.keys(incoming.recs).length;
     if (!confirm(`Import ${n} items? They are merged with what you have.`)) return;
-    Bk.save('before'); S = mergeStates(S, incoming); persist(); touched(); render(false); toast(`Imported ${n} items`);
+    S = mergeStates(S, incoming); persist(); touched(); render(false); toast(`Imported ${n} items`);
   });
   el.value = '';
   return false;

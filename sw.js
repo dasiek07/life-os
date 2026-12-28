@@ -1,7 +1,7 @@
 // Life OS – works offline. The version below changes automatically on every build (scripts/build-dist.ps1).
 const VERSION = 'lifeos-dev';
 const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'manifest.webmanifest', 'icon.png', 'icon-192.png', 'icon-512.png',
-  'js/lang.js', 'js/pl.js', 'js/pldemo.js', 'js/core.js', 'js/tasks.js', 'js/focus.js', 'js/home.js', 'js/goals.js', 'js/body.js', 'js/money.js', 'js/journal.js', 'js/vault.js', 'js/sync.js', 'js/settings.js', 'js/extra.js', 'js/timetable.js', 'js/days.js', 'js/draw.js', 'js/pair.js', 'js/half.js', 'js/calendar.js', 'js/review.js', 'js/plan.js', 'js/study.js', 'js/backup.js', 'js/push.js', 'js/touch.js', 'js/music.js', 'js/audio.js', 'js/zen.js', 'js/play.js', 'js/win.js', 'js/bg.js', 'js/demo.js', 'js/main.js'];
+  'js/lang.js', 'js/pl.js', 'js/pldemo.js', 'js/core.js', 'js/tasks.js', 'js/focus.js', 'js/home.js', 'js/goals.js', 'js/body.js', 'js/money.js', 'js/journal.js', 'js/vault.js', 'js/sync.js', 'js/settings.js', 'js/extra.js', 'js/timetable.js', 'js/days.js', 'js/draw.js', 'js/pair.js', 'js/half.js', 'js/calendar.js', 'js/review.js', 'js/push.js', 'js/touch.js', 'js/music.js', 'js/audio.js', 'js/zen.js', 'js/play.js', 'js/win.js', 'js/bg.js', 'js/demo.js', 'js/main.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
