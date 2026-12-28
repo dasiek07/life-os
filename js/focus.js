@@ -68,7 +68,8 @@ function tmFinish(at, full) {
   tmReset();
   if (brk) return null;
   const label = (T.label || '').trim(), task = (T.taskId && R(T.taskId)) || (label ? openTasks().find(t => t.title.toLowerCase() === label.toLowerCase()) : null);
-  return logSess(segs, { label, cat: T.cat, taskId: task ? task.id : '', full });
+  const gid = goalFor(label, task && task.id) || (T.gid && R(T.gid) ? T.gid : '');
+  return logSess(segs, { label, cat: T.cat, taskId: task ? task.id : '', full, ...(gid ? { gid } : {}) });
 }
 function tmStop() {
   if (T.brk) { tmReset(); return; }
@@ -130,7 +131,7 @@ function setType(id) {
 ACT['tm-type'] = el => { setType(el.dataset.v); };
 CHANGE['tm-type'] = el => { setType(el.value); };
 INPUT['tm-label'] = el => {
-  T.label = el.value; T.taskId = '';
+  T.label = el.value; T.taskId = ''; T.gid = '';
   if (!active()) { const c = typeFor(el.value); if (c && c !== T.cat) { T.cat = c; $$('[data-act=tm-type]').forEach(b => b.classList.toggle('on', b.dataset.v === c)); const s = $('#tmTypeSel'); if (s) s.value = c; } }
   saveL();
 };
@@ -139,7 +140,7 @@ const typeChips = (act, cur, id = '') => ftypes().map((t, i) => `<button type="b
 const typeSelect = (attrs, cur) => `<select ${attrs}>${ftypes().map(t => `<option value="${t.id}" ${cur === t.id ? 'selected' : ''}>${esc(t.n)}</option>`).join('')}${ftypes().some(t => t.id === cur) ? '' : '<option value="" selected>Type</option>'}</select>`;
 function timerBlock(size) {
   const c = 2 * Math.PI * 54;
-  const opts = openTasks().sort(taskCmp).slice(0, 40).map(t => `<option value="${esc(t.title)}">`).join('');
+  const opts = [...openTasks().sort(taskCmp).slice(0, 40).map(t => t.title), ...activeGoals().map(g => g.n), ...all('subj').map(s => s.n)].map(t => `<option value="${esc(t)}">`).join('');
   return {
     mode: `<div class="segs"><button class="seg ${T.mode === 'up' ? 'on' : ''}" data-act="tm-mode" data-v="up" title="Counts up until you stop">Stopwatch</button><button class="seg ${T.mode === 'down' ? 'on' : ''}" data-act="tm-mode" data-v="down" title="Counts down and saves by itself">Timer</button></div>`,
     lens: T.mode === 'down' ? `<div class="modes row4">${SET().lens.map(m => `<button class="mode ${T.m === m ? 'on' : ''}" data-act="tm-len" data-m="${m}" data-v="${m}">${m} min</button>`).join('')}</div>` : '',
@@ -233,6 +234,7 @@ DRAWERS.sess = id => {
   <div class="frow"><label class="fl">Day<input type="date" data-ch="sess-f" data-f="d" data-id="${x.id}" value="${keyOf(x.start)}" max="${today()}"></label>
     <label class="fl">From<input type="time" data-ch="sess-f" data-f="s" data-id="${x.id}" value="${hm(x.start)}"></label><label class="fl">To<input type="time" data-ch="sess-f" data-f="e" data-id="${x.id}" value="${hm(e)}"></label></div>
   ${pauses > 0 ? `<p class="hint">Paused ${pauses === 1 ? 'once' : pauses + ' times'}: ${x.segs.map(s => hm(s[0]) + '–' + hm(s[1])).join(', ')}. Changing the times makes it one solid block.</p>` : ''}
+  <div class="frow">${activeGoals().length ? `<label class="fl">Counts for the goal<select data-ch="sess-goal" data-id="${x.id}"><option value="">None</option>${all('goal').filter(g => !g.done || (goalSess()[g.id] || []).includes(x)).map(g => `<option value="${g.id}" ${(goalSess()[g.id] || []).includes(x) ? 'selected' : ''}>${esc(g.n)}</option>`).join('')}</select></label>` : ''}${all('subj').length ? `<label class="fl">Subject<select data-ch="sess-subj" data-id="${x.id}"><option value="">None</option>${all('subj').map(s => `<option value="${s.id}" ${subjOf(x) === s.id ? 'selected' : ''}>${esc(s.n)}</option>`).join('')}</select></label>` : ''}</div>
   <label class="fl">Note<textarea data-in="sess-note" data-id="${x.id}" rows="3" placeholder="What came out of it? Where did you stop?">${esc(x.note || '')}</textarea></label>
   <div class="dr-foot"><button class="btn primary" data-act="drawer-close">Done</button><button class="btn" data-act="sess-again" data-id="${x.id}">Continue this now</button><button class="btn danger" data-act="sess-del" data-id="${x.id}">Delete</button></div>`;
 };

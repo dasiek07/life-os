@@ -259,7 +259,7 @@ function orbitCard() {
   const last = addDays(k, -7), copy = !blocks.length && planFor(last).some(p => p.date === last && p.rep === 'once');
   const big = st.ringc === 'left' ? dur(1440 - nm) : st.ringc === 'focus' ? dur(focusMin) : `${pad(n.getHours())}:${pad(n.getMinutes())}`;
   const html = `<section class="card h-orbit">
-    <div class="ch"><h2>Your day</h2><span class="meta">${left ? plural(left, 'block') + ' left' : 'nothing left'} · ${dur(focusMin)} focused</span></div>
+    <div class="ch"><h2>Your day</h2><span class="meta">${left ? plural(left, 'block') + ' left' : 'nothing left'} · ${dur(focusMin)} focused</span><button class="ic pdb" data-act="plan-day" title="Fits your open tasks into your free time. You decide what stays.">Plan my day</button></div>
     <div class="orbit-body ${list ? 'wl' : ''} ${st.ringl === 'off' ? 'nl' : ''}"><div class="rw" id="ringBox">
       <div class="dial-wrap" data-ring="${k}" data-drop="task-dial">${dialOrbits(k)}<svg class="dial" id="dial" viewBox="0 0 400 400">${dialSVG(k)}${names.lines}</svg>
         <div class="dial-center"><div class="dc-time ${st.ringc === 'clock' ? '' : 'w'}" id="dcTime">${big}</div>${st.ringc === 'left' ? '<small class="dc-u">left today</small>' : st.ringc === 'focus' ? '<small class="dc-u">focused</small>' : ''}<div class="dc-label" id="dcLabel">${esc(lab)}</div><div class="dc-sub" id="dcSub">${esc(sub)}</div>${active() && !T.brk ? `<div class="dc-live" style="--c:${typeOf(T.cat).c}"><i></i>${esc(typeOf(T.cat).n)} ${dur(elapsed() / 60000)}</div>` : ''}</div>
@@ -281,7 +281,7 @@ function dlRow(d) {
   const c0 = keyOf(d.created || Date.now()), span = Math.max(1, diffDays(d.d, c0)), gone = clamp(diffDays(today(), c0) / span, 0, 1);
   return `<div class="row dl ${cls}" data-act="dl-open" data-id="${d.id}">
     <div class="cd"><b>${big}</b><small>${small}</small></div>
-    <span class="t">${esc(d.n)}<small>${mk(DAYS[pd.getDay()])}, ${dayMon(pd.getDate(), pd.getMonth())}</small><i class="tbar"><i style="width:${gone * 100}%"></i></i></span>
+    <span class="t">${esc(d.n)}<small>${d.hrs ? `${dur(exDone(d))} of ${dur(d.hrs * 60)}` : `${mk(DAYS[pd.getDay()])}, ${dayMon(pd.getDate(), pd.getMonth())}`}</small><i class="tbar"><i style="width:${gone * 100}%"></i></i></span>
     <button class="chk" data-act="dl-done" data-id="${d.id}" title="Mark as done" aria-label="Mark as done"></button>
   </div>`;
 }
@@ -326,10 +326,11 @@ DRAWERS.dl = id => {
   return drHead('Deadline', d.done ? `Done ${fmtDate(keyOf(d.doneAt))}` : x < 0 ? `${plural(-x, 'day')} late` : x === 0 ? 'Due today' : `In ${plural(x, 'day')}`) + `
   <label class="fl">What<input id="dDl" data-in="dl-name" data-id="${d.id}" value="${esc(d.n)}" autocomplete="off"></label>
   <label class="fl">Due date<input type="date" data-ch="dl-d" data-id="${d.id}" value="${d.d}"></label>
-  <label class="fl">Notes<textarea data-in="dl-notes" data-id="${d.id}" rows="4" placeholder="Requirements, links, room…">${esc(d.notes || '')}</textarea></label>
+  ${examSec(d)}
+  <label class="fl">Notes<textarea data-in="dl-notes" data-id="${d.id}" rows="3" placeholder="Requirements, links, room…">${esc(d.notes || '')}</textarea></label>
   <div class="dr-foot">
     <button class="btn primary" data-act="dl-done" data-id="${d.id}">${d.done ? 'Reopen' : 'Mark as done'}</button>
-    ${d.done ? '' : `<button class="btn" data-act="dl-prep" data-id="${d.id}">Add a prep task today</button>`}
+    ${d.done || d.sid ? '' : `<button class="btn" data-act="dl-prep" data-id="${d.id}">Add a prep task today</button>`}
     <button class="btn danger" data-act="dl-del" data-id="${d.id}">Delete</button>
   </div>`;
 };
@@ -354,6 +355,8 @@ function summaryTiles() {
     { go: 'today', l: 'Due in 3 days', b: String(soon), hot: soon > 0 },
   ], ids = ['tasks', 'focus', 'next', 'due'];
   const on = SET().tiles, out = on.map(t => ids.includes(t) ? base[ids.indexOf(t)] : all4[t] ? all4[t]() : null).filter(Boolean);
+  // Today already shows these on the page itself, so the header does not repeat them
+  if (route === 'today') { const x = nextExam(), rest = on.filter(t => ['water', 'money', 'streak'].includes(t)).map(t => all4[t]()); if (x) rest.unshift({ act: 'dl-tile', go: x.id, l: 'Next exam', b: `${cut(mk(x.n))} · ${plural(diffDays(x.d), 'day')}` }); return rest; }
   if (T.run && !T.brk) out.unshift(all4.live());
   return out;
 }

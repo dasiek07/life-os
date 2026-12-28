@@ -2,6 +2,17 @@
 /* the sample data of the demo, in Polish (only read while the demo is on) */
 if (PL && localStorage.getItem('lifeos.demo') === '1') `
 Physics lab => Laboratorium fizyki
+Calculus => Analiza
+Physics => Fizyka
+Mechanics => Mechanika
+Physics exam => Egzamin z fizyki
+Calculus exam => Egzamin z analizy
+Midterm => Kolokwium
+Quiz => Kartkówka
+Homework => Zadanie domowe
+Test => Sprawdzian
+Lab => Laboratorium
+Project => Projekt
 Gym · push => Siłownia · push
 Gym · pull => Siłownia · pull
 Gym · legs => Siłownia · nogi

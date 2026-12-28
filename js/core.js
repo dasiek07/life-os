@@ -93,7 +93,7 @@ function gc(s) { const lim = Date.now() - 120 * 864e5; for (const k in s.recs) {
 /* settings + day records */
 const DEF_SET = {
   name: '', waterGoal: 2000, sleepGoal: 8, stepsGoal: 8000, currency: 'PLN', opening: 0,
-  tabs: [['today', 1], ['calendar', 1], ['tasks', 1], ['focus', 1], ['goals', 1], ['habits', 1], ['journal', 1], ['vault', 1], ['money', 0], ['body', 0]], start: 'last', vcol: 'mood',
+  tabs: [['today', 1], ['calendar', 1], ['tasks', 1], ['focus', 1], ['study', 1], ['goals', 1], ['habits', 1], ['journal', 1], ['vault', 1], ['money', 0], ['body', 0]], start: 'last', vcol: 'mood', pdA: 480, pdB: 1320, pdMax: 300,
   theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', bgp: 100, motion: 'full', intro: 1,
   accx: '#9fd8ff', bfont: 'inter', dens: 'normal', tabst: 'pill', head: 'full', trans: 'rise', stars: 100, bgs: 100, shoot: 1,
   fade: 0, react: 4, mine: [], tagc: {},
@@ -116,8 +116,8 @@ function setDay(k, f) { put({ ...DAY(k), ...f, id: 'day:' + k, type: 'day', date
 
 /* ---------- registries ---------- */
 const VIEWS = {}, DRAWERS = {}, ACT = {}, FORM = {}, INPUT = {}, CHANGE = {}, DROP = {};
-const TABN = { today: 'Today', calendar: 'Calendar', tasks: 'Tasks', focus: 'Focus', goals: 'Goals', habits: 'Habits', body: 'Body', money: 'Money', journal: 'Journal', vault: 'Vault' };
-const TABD = { today: 'your day at a glance', calendar: 'any day, week or month, alone or for two', tasks: 'everything to do', focus: 'what you did, from when to when', goals: 'what you want to reach', habits: 'the small things you repeat', body: 'water, sleep, steps, workouts', money: 'spending and budget', journal: 'mood and one line a day', vault: 'every day you lived, searchable' };
+const TABN = { today: 'Today', calendar: 'Calendar', tasks: 'Tasks', focus: 'Focus', study: 'Studies', goals: 'Goals', habits: 'Habits', body: 'Body', money: 'Money', journal: 'Journal', vault: 'Vault' };
+const TABD = { today: 'your day at a glance', calendar: 'any day, week or month, alone or for two', tasks: 'everything to do', focus: 'what you did, from when to when', study: 'subjects, exams and grades', goals: 'what you want to reach', habits: 'the small things you repeat', body: 'water, sleep, steps, workouts', money: 'spending and budget', journal: 'mood and one line a day', vault: 'every day you lived, searchable' };
 // someone who never changed the tabs gets the new starting set
 // Days now lives in the Calendar, and habits have a tab beside Goals: older choices are carried over
 function tabList() {
@@ -328,7 +328,7 @@ function paintHeader(noSlide) {
   patch($('#tabs'), visTabs().map(([id, l], i) => `<button class="${id === route ? 'on' : ''}" data-act="go" data-v="${id}" title="${l} (${i + 1})">${l}${id === 'focus' && L.timer && L.timer.run ? '<i class="rec"></i>' : ''}</button>`).join('')); if (!noSlide) slideTab();
   $('.gear').classList.toggle('on', route === 'settings'); $('#demoBtn').hidden = !DEMO;
   const t = typeof summaryTiles === 'function' ? summaryTiles() : [];
-  patch($('#summary'), t.map(i => `<button class="sum ${i.hot ? 'hot' : ''}" data-act="go" data-v="${i.go}"><span>${esc(tr(i.l))}</span><b>${esc(tr(i.b))}</b></button>`).join(''));
+  patch($('#summary'), t.map(i => `<button class="sum ${i.hot ? 'hot' : ''}" data-act="${i.act || 'go'}" data-v="${i.go}"><span>${esc(tr(i.l))}</span><b>${esc(tr(i.b))}</b></button>`).join(''));
 }
 
 /* ---------- events ---------- */

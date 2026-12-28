@@ -203,6 +203,12 @@ function demoSeed() {
   goal('Build the RC remote', 'Projects', 260, null, '', [['Pin plan', 244], ['Solder', 214], ['Radio link', 186]], 183);
   goal('Pass the B2 English exam', 'Skills', 250, null, '', [['Vocabulary', 170], ['Mock exam', 112], ['Exam', 98]], 98);
   goal('Ten pull-ups', 'Health', 220, null, '', [['Five', 160], ['Ten', 33]], 33);
+  /* ---- studies ---- */
+  const sj = (n, tag, also, gs, want, i) => { const s = rec('subj', { n, tag, also: PL ? also[1] : also[0], goal: want, order: i }, at(first, 9)); gs.forEach(([v, w, t, ago]) => rec('grade', { sid: s.id, v, w, t, date: addDays(t0, -ago) }, at(addDays(t0, -ago), 12))); return s; };
+  const S1 = sj('Calculus', 'calculus', ['', 'analiz'], [[5, 2, 'Midterm', 38], [4.5, 1, 'Quiz', 61], [4, 1, 'Homework', 20]], '4.5', 0), S2 = sj('Control theory', 'control', ['', 'automatyk'], [[4, 1, 'Quiz', 30]], '4.5', 1), S3 = sj('Physics', 'physics', ['', 'fizyk'], [[4.5, 1, 'Lab', 47], [5, 1, 'Lab', 19], [3.5, 2, 'Test', 33]], '4', 2); sj('Mechanics', 'mechanics', ['', 'mechanik'], [[4, 2, 'Project', 26]], '4', 3); sj('Electronics', 'electronics', ['', 'elektronik'], [[4.5, 2, 'Test', 24]], '4.5', 4);
+  Object.values(S.recs).filter(r => r.type === 'dl' && !r.done).forEach(r => { if (diffDays(r.d) === 5) Object.assign(r, { sid: S2.id, hrs: 14, prep: addDays(t0, -12) }); });
+  rec('dl', { n: 'Physics exam', d: addDays(t0, 18), notes: '', done: false, doneAt: 0, sid: S3.id, hrs: 24, prep: addDays(t0, -10) }, now - 10 * 864e5); rec('dl', { n: 'Calculus exam', d: addDays(t0, 25), notes: '', done: false, doneAt: 0, sid: S1.id, hrs: 30, prep: addDays(t0, -14) }, now - 14 * 864e5);
+  const gl = Object.values(S.recs).filter(r => r.type === 'goal' && !r.done), arm = gl.find(g => g.cat === 'Projects'), game = gl.find(g => g.cat === 'Skills'); Object.values(S.recs).forEach(r => { if (r.type === 'sess') { if (r.cat === 'build' && arm) r.gid = arm.id; else if (/C\+\+/.test(r.label) && game) r.gid = game.id; } });
   L.seeded = true;
   if (typeof T !== 'undefined') { T.label = dn('Finish inverse kinematics for the arm'); T.cat = 'build'; }
 }

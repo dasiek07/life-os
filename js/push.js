@@ -5,7 +5,7 @@
    sends them, so they come even when the app is closed. Where the server cannot
    reach (the Windows app, or not set up yet) the open app shows them itself.
    ========================================================================== */
-const NK = [['plan', 'Planned blocks', 'a few minutes before they start'], ['task', 'Tasks with a time', 'when it is time'], ['dl', 'Deadlines', 'the day before and on the day, at 9:00'], ['timer', 'Focus timer', 'when a timer or a break is over'], ['habit', 'Habits', 'at 20:00, if some are still open'], ['journal', 'Journal', 'at 21:30, if the day has no line yet'], ['partner', 'Your person', 'a hello, a plan together, an answer']];
+const NK = [['plan', 'Planned blocks', 'a few minutes before they start'], ['task', 'Tasks with a time', 'when it is time'], ['dl', 'Deadlines', 'the day before and on the day, at 9:00'], ['timer', 'Focus timer', 'when a timer or a break is over'], ['habit', 'Habits', 'at 20:00, if some are still open'], ['journal', 'Journal', 'at 21:30, if the day has no line yet, and on Sunday at 18:00 for the weekly review'], ['partner', 'Your person', 'a hello, a plan together, an answer']];
 const Ntf = {
   key: '', sub: null, list: [], srv: '', err: '', t: 0, t2: 0, busy: false, last: '',
   get me() { return L.ntf || (L.ntf = { on: 0, kinds: NK.map(x => x[0]), name: devName(), shown: {} }); },
@@ -39,6 +39,7 @@ const Ntf = {
       const k = addDays(t, i); blocksFor(k).forEach(b => { if (b.kind === 'task') { if (!b.done) add1('t' + b.id, at(k, b.a), 'task', b.n, `${b.s}${b.e ? '–' + b.e : ''}`, 'tasks'); } else add1('b' + b.id, at(k, b.a - before), 'plan', b.n, `${b.s}–${b.e}${b.more ? ' · ' + b.more : ''}`, 'today'); });
       if (i < 7) { const hs = habits(), left = hs.filter(h => !(h.days && h.days[k])); if (hs.length && left.length) add1('h', at(k, 1200), 'habit', PL ? 'Nawyki na dziś' : 'Habits for today', i ? hs.slice(0, 5).map(h => h.n).join(', ') : left.slice(0, 5).map(h => h.n).join(', '), isVis('habits') ? 'habits' : 'today'); if (!(R('day:' + k) || {}).line) add1('j', at(k, 1290), 'journal', PL ? 'Jak minął dzień?' : 'How was your day?', PL ? 'Jedno zdanie wystarczy.' : 'One sentence is enough.', 'journal'); }
     }
+    { const su = addDays(weekStart(t), 6), ws = weekStart(t); if (!rvRec(ws).doneAt && L.rvNo !== ws) add1('rv', at(su, 1080), 'journal', PL ? 'Tydzień się kończy' : 'The week is ending', PL ? 'Pięć minut na przegląd: co się udało i co dalej.' : 'Five minutes to look back: what you finished and what comes next.', 'review'); }
     all('dl').filter(d => !d.done && d.d >= t && diffDays(d.d) <= days).forEach(d => { add1('d1' + d.id, at(addDays(d.d, -1), 540), 'dl', (PL ? 'Jutro: ' : 'Tomorrow: ') + d.n, PL ? 'Termin' : 'Deadline', 'today'); add1('d0' + d.id, at(d.d, 540), 'dl', (PL ? 'Dziś: ' : 'Today: ') + d.n, PL ? 'Termin' : 'Deadline', 'today'); });
     if (T.run && isDown()) add1('tm' + L.dev, doneAtMs(), 'timer', T.brk ? (PL ? 'Koniec przerwy' : 'Break is over') : PL ? 'Czas minął' : 'Time is up', T.brk ? '' : typeOf(T.cat).n + (T.label ? ': ' + T.label : ''), 'focus'); return o.sort((a, b) => a[1] - b[1]).slice(0, 240);
   },
