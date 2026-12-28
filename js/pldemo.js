@@ -281,6 +281,6 @@ function plRec(f) {
   if (!PL) return f;
   const t = s => { if (typeof s !== 'string' || !s) return s; if (TR.names[s]) return TR.names[s]; const v = [], h = TR.names[s.replace(NUM, m => { v.push(m); return '{}'; })]; let i = 0; return h ? h.replace(/\{\}/g, () => v[i++]) : s; };
   const o = { ...f }; ['n', 'title', 'label', 'note', 'notes', 'line', 'why'].forEach(k => { if (o[k]) o[k] = t(o[k]); });
-  if (o.type === 'cat') o.n = f.n; if (o.ms) o.ms = o.ms.map(x => ({ ...x, t: t(x.t) })); if (o.subs) o.subs = o.subs.map(x => ({ ...x, t: t(x.t) }));
+  if (o.type === 'cat') o.n = f.n; if (o.ms) o.ms = o.ms.map(x => ({ ...x, t: t(x.t) })); if (o.subs) o.subs = o.subs.map(x => ({ ...x, t: t(x.t), ...(x.k ? { k: x.k.map(c => ({ ...c, t: t(c.t) })) } : {}) }));
   return o;
 }

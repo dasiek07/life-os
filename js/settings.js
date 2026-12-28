@@ -157,6 +157,7 @@ const SEC = {
     ${opt('Mood and energy under the ring', '', tog('hcheck', 'Mood and energy'))}
     ${opt('Numbers under the ring', 'Four or five look best', chips('hstats', Object.entries(HSTN)))}
     ${opt('Cards at the sides', '', chips('home', [['tasks', 'Tasks'], ['dl', 'Deadlines'], ['focus', 'Focus']]))}
+    ${opt('Steps under your tasks', 'On Today and in Tasks. The small bars on a task fold its own steps away', tog('steps', 'Steps under your tasks'))}
     ${opt('Boxes in the top right', 'Click one in the header to jump to it', chips('tiles', [['tasks', 'Tasks today'], ['focus', 'Focus today'], ['next', 'Next up'], ['due', 'Due soon'], ['habits', 'Habits'], ['water', 'Water'], ['money', 'Balance'], ['streak', 'Journal streak']]))}
     ${opt('Your name', 'You can also click it in the header', `<input class="nin wide" data-in="set-f" data-f="name" value="${esc(SET().name)}" placeholder="Wanderer" autocomplete="off">`)}`,
   focus: () => `<h3>Focus</h3><div class="opt col"><div><b>Types of work</b><small>Tap a dot to change its colour. Rename freely, old blocks follow.</small></div>

@@ -18,13 +18,17 @@ const DS = PL ? ['N','P','W','Ś','C','P','S'] : ['S','M','T','W','T','F','S'];
 // "Saturday, December 26" / "Sobota, 26 grudnia"
 const longDate = (d, year) => mk(PL ? `${DAYS[d.getDay()]}, ${d.getDate()} ${MONG[d.getMonth()]}${year ? ' ' + d.getFullYear() : ''}` : `${DAYS[d.getDay()]}, ${MON[d.getMonth()]} ${d.getDate()}${year ? ', ' + d.getFullYear() : ''}`);
 const dayMon = (d, m) => mk(PL ? `${d} ${MON3[m]}` : `${MON3[m]} ${d}`);
-const dkey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dkey = d => { const m = d.getMonth() + 1, a = d.getDate(); return d.getFullYear() + (m < 10 ? '-0' : '-') + m + (a < 10 ? '-0' : '-') + a; };
 const today = () => dkey(new Date());
 const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12); };
-const addDays = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return dkey(d); };
-const diffDays = (k, from = today()) => Math.round((parseKey(k) - parseKey(from)) / 864e5);
+// days as whole numbers since 1970: much faster than going through Date, and used thousands of times per page
+const dayN = (() => { const m = new Map(); return k => { let v = m.get(k); if (v === undefined) { v = Math.round(Date.UTC(+k.slice(0, 4), k.slice(5, 7) - 1, +k.slice(8, 10)) / 864e5); if (m.size > 9000) m.clear(); m.set(k, v); } return v; }; })();
+const dayK = (() => { const m = new Map(); return n => { let v = m.get(n); if (v === undefined) { v = new Date(n * 864e5).toISOString().slice(0, 10); if (m.size > 9000) m.clear(); m.set(n, v); } return v; }; })();
+const dayNo = k => (dayN(k) + 4) % 7; // 0 is Sunday
+const addDays = (k, n) => dayK(dayN(k) + Math.trunc(n));
+const diffDays = (k, from = today()) => dayN(k) - dayN(from);
 const keyOf = ms => dkey(new Date(ms));
-const weekStart = k => addDays(k, -((parseKey(k).getDay() + 6) % 7)); // Monday
+const weekStart = k => addDays(k, -((dayNo(k) + 6) % 7)); // Monday
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const WL = PL ? ['P', 'W', 'Ś', 'C', 'P', 'S', 'N'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const esc = s => mk(String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
@@ -76,7 +80,9 @@ function index() {
 const all = type => (index().by[type] || []).slice();
 let stT;
 function persist() { clearTimeout(stT); if (WIPE || DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('This device is out of storage — export your data in Settings'); } }
-function touched() { idx = null; ver++; clearTimeout(stT); stT = setTimeout(persist, 150); if (typeof Sync !== 'undefined') Sync.dirty(); }
+// writing everything down takes a moment, so it waits for a free one (half a second at most)
+const calmly = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 500 }) : f => f();
+function touched() { idx = null; ver++; clearTimeout(stT); stT = setTimeout(() => calmly(persist), 150); if (typeof Sync !== 'undefined') Sync.dirty(); }
 function put(rec) { const prev = S.recs[rec.id]; rec.u = Math.max(Date.now(), prev ? (prev.u || 0) + 1 : 0); S.recs[rec.id] = rec; touched(); return rec; }
 function add(type, f) { return put({ ...f, id: uid(), type, created: Date.now() }); }
 function upd(id, f) { const r = R(id); if (!r) return null; return put({ ...r, ...f }); }
@@ -97,7 +103,7 @@ const DEF_SET = {
   theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', bgp: 100, motion: 'full', intro: 1,
   accx: '#9fd8ff', bfont: 'inter', dens: 'normal', tabst: 'pill', head: 'full', trans: 'rise', stars: 100, bgs: 100, shoot: 1,
   fade: 0, react: 4, mine: [], tagc: {},
-  moodc: 'moon', yv: 'hills', cwh: 'auto', fs: 'tab', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', ringk: 'soft', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1,
+  moodc: 'moon', yv: 'hills', cwh: 'auto', fs: 'tab', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', ringk: 'soft', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1, steps: 1,
   home: ['tasks', 'dl', 'focus'], tiles: ['tasks', 'focus', 'next', 'due'],
   ftypes: [{ id: 'study', n: 'Study' }, { id: 'code', n: 'Coding' }, { id: 'build', n: 'Project' }, { id: 'read', n: 'Reading' }, { id: 'admin', n: 'Admin' }, { id: 'other', n: 'Other' }],
   ftint: 'quiet', focusGoal: 120, lens: [25, 50, 90], breakMin: 5, autoBreak: 0, sound: 1,
@@ -105,7 +111,7 @@ const DEF_SET = {
   jtags: ['study', 'work', 'sport', 'friends', 'family', 'rest', 'creative', 'outside', 'sick', 'travel', 'love', 'stress'],
 };
 // the demo keeps your tabs and look, everything else in it is made up
-const LOOK = ['tabs', 'start', 'vcol', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'fade', 'react', 'mine', 'tagc', 'moodc', 'yv', 'cwh', 'fs', 'vshow', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck'];
+const LOOK = ['tabs', 'start', 'vcol', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'fade', 'react', 'mine', 'tagc', 'moodc', 'yv', 'cwh', 'fs', 'vshow', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck', 'steps'];
 const OLD_TABS = '[["today",1],["tasks",1],["focus",1],["money",1],["journal",1],["vault",1],["goals",0],["body",0]]';
 function demoLook() { try { const r = JSON.parse(localStorage.getItem(KEY)).recs.settings || {}, f = {}; LOOK.forEach(k => { if (r[k] != null) f[k] = r[k]; }); S.recs.settings = { ...f, id: 'settings', type: 'set', u: 1 }; } catch (e) {} }
 if (DEMO) demoLook();
@@ -152,6 +158,8 @@ function applyLook() {
   ['bfont', 'dens', 'tabst', 'head', 'ringw'].forEach(k => { h.dataset[k] = s[k]; });
   h.dataset.fade = s.fade ? 1 : 0;
   const th = THEMES[s.theme] || THEMES.black, own = th.length > 2, v = (k, x) => h.style.setProperty(k, own && x ? x : '');
+  // where a system strip cannot be removed (iPad), it has the colour of the page
+  { const m = $('meta[name=theme-color]'); if (m && m.content !== th[1]) m.content = th[1]; }
   v('--bg', th[1]); v('--muted', th[5]); v('--dim', th[6]); v('--card', s.cards === 'line' ? '' : s.cards === 'solid' ? th[4] : `linear-gradient(180deg,rgba(${th[2]},.84),rgba(${th[3]},.88))`);
   v('--line', `color-mix(in srgb,${th[5]} 17%,transparent)`); v('--line2', `color-mix(in srgb,${th[5]} 34%,transparent)`);
   h.style.setProperty('--acc', s.acc === 'own' ? liftHex(s.accx) : ACCS[s.acc] || '#fff');
@@ -226,7 +234,9 @@ function patch(root, html) { const t = document.createElement('template'); t.inn
    (content-visibility), so switching only wakes one up instead of building it. */
 const panes = {};
 let shown = '';
-const stamp = () => `${ver}|${nowMin()}|${today()}`;
+// only these four change with the clock, the others stay ready until something is saved
+const CLOCK = { today: 1, focus: 1, calendar: 1, tasks: 1 };
+const stamp = id => `${ver}|${CLOCK[id] ? nowMin() : ''}|${today()}`;
 function pane(id) {
   if (!panes[id]) { const e = document.createElement('section'); e.className = 'view off v-' + id; $('#stage').appendChild(e); panes[id] = { e, at: '', v: -1 }; }
   return panes[id];
@@ -235,15 +245,19 @@ function fillPane(id) {
   const p = pane(id); let h;
   // one record that cannot be drawn must never leave you with an empty or stuck page
   try { h = VIEWS[id].html(); } catch (e) { console.error('Life OS tab ' + id, e); h = `<section class="card oops"><h2>This tab could not be drawn</h2><p class="hint">Your data is safe. Try again, or open another tab.</p><button class="btn" data-act="retry">Try again</button><small>${esc(String(e && e.message || e).slice(0, 160))}</small></section>`; p.at = ''; p.e.innerHTML = ''; p.bad = 1; }
-  if (p.at) patch(p.e, h); else p.e.innerHTML = h;
-  p.at = stamp(); p.v = ver; return p;
+  // a sleeping tab whose page came out the same needs no work at all
+  if (!p.at) p.e.innerHTML = h; else if (id === shown || p.h !== h) patch(p.e, h);
+  p.h = p.bad ? '' : h; p.at = stamp(id); p.v = ver; return p;
 }
-const fresh = id => id !== 'settings' && !!panes[id] && panes[id].at === stamp();
+const fresh = id => id !== 'settings' && !!panes[id] && panes[id].at === stamp(id);
 // while nothing happens: bring the sleeping tabs up to date, one at a time
 let warmT = 0;
 const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 4000 }) : f => setTimeout(f, 60);
 function warm(wait = 1800) { clearTimeout(warmT); warmT = setTimeout(() => idle(warmOne), wait); }
+// never while you scroll, type or move something: that moment belongs to you
+let handAt = 0; ['pointermove', 'pointerdown', 'wheel', 'scroll', 'keydown'].forEach(n => addEventListener(n, () => { handAt = performance.now(); }, { capture: true, passive: true }));
 function warmOne() {
+  if (performance.now() - handAt < 600) { warm(600); return; }
   if (document.hidden || ptr || dg || isTyping() || document.body.classList.contains('booting')) { warm(); return; }
   const id = visTabs().map(t => t[0]).find(t => t !== route && (!panes[t] || panes[t].v !== ver)); if (!id) return;
   const e = fillPane(id).e; e.classList.add('pre'); void e.offsetHeight; e.classList.remove('pre');
@@ -394,6 +408,39 @@ function dragEnd(e, ok) {
   if (ok && d.t) { DROP[d.t.dataset.drop](d.id, d.t.dataset.to, e, d.t); setTimeout(() => render(false), 0); }
 }
 document.addEventListener('pointerup', e => dragEnd(e, true)); document.addEventListener('pointercancel', e => dragEnd(e, false));
+
+/* ---------- move rows up and down ----------
+   [data-sort] holds rows with [data-sid]; the row is moved by its [data-grip], with the mouse,
+   a finger, or the arrow keys. SORT[name](id of the holder, new order) saves it. */
+const SORT = {};
+let so = null;
+const soRows = b => [...b.children].filter(x => x.dataset.sid);
+function soSave(box, ids) { SORT[box.dataset.sort](box.dataset.id, ids); }
+addEventListener('pointerdown', e => {
+  const g = e.target.closest && e.target.closest('[data-grip]'); if (!g || e.button || !e.isPrimary) return; e.stopPropagation(); e.preventDefault(); g.focus({ preventScroll: true });
+  const el = g.closest('[data-sid]'), box = el.parentElement, l = soRows(box), r = l.map(x => x.getBoundingClientRect()), i = l.indexOf(el);
+  so = { id: e.pointerId, box, el, l, r, i, to: i, y: e.clientY, h: r.length > 1 ? (i + 1 < l.length ? r[i + 1].top - r[i].top : r[i].top - r[i - 1].top) : 0 };
+  try { g.setPointerCapture(e.pointerId); } catch (x) {} el.classList.add('sorting'); box.classList.add('sorts'); hideTip();
+}, true);
+addEventListener('pointermove', e => {
+  if (!so || so.id !== e.pointerId) return; e.stopPropagation(); const { l, r, i } = so, d = clamp(e.clientY - so.y, r[0].top - r[i].top, r[r.length - 1].bottom - r[i].bottom), mid = r[i].top + r[i].height / 2 + d;
+  let to = i; while (to < l.length - 1 && mid > r[to + 1].top + r[to + 1].height / 2) to++; while (to > 0 && mid < r[to - 1].top + r[to - 1].height / 2) to--;
+  so.d = d; so.el.style.transform = `translateY(${d / Z}px)`; if (to === so.to) return; so.to = to;
+  l.forEach((x, j) => { if (j !== i) x.style.transform = j > i && j <= to ? `translateY(${-so.h / Z}px)` : j < i && j >= to ? `translateY(${so.h / Z}px)` : ''; });
+}, true);
+function soEnd(e, ok) {
+  const s = so; if (!s || s.id !== e.pointerId) return; so = null; e.stopPropagation();
+  s.box.classList.remove('sorts'); s.el.classList.remove('sorting'); s.l.forEach(x => { x.style.transform = ''; });
+  if (!ok || s.to === s.i) return; const ids = s.l.map(x => x.dataset.sid); ids.splice(s.to, 0, ids.splice(s.i, 1)[0]); soSave(s.box, ids); ptr = false; render(false);
+}
+addEventListener('pointerup', e => soEnd(e, true), true); addEventListener('pointercancel', e => soEnd(e, false), true);
+addEventListener('keydown', e => {
+  const g = e.target.closest && e.target.closest('[data-grip]'), d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (!g || !d) return; e.preventDefault(); e.stopPropagation();
+  const el = g.closest('[data-sid]'), box = el.parentElement, id = el.dataset.sid, ids = soRows(box).map(x => x.dataset.sid), i = ids.indexOf(id), n = i + d; if (n < 0 || n >= ids.length) return;
+  ids.splice(n, 0, ids.splice(i, 1)[0]); const k = box.dataset.sort, h = box.dataset.id; soSave(box, ids); render(false);
+  const b = $$(`[data-sort="${k}"]`).find(x => x.dataset.id === h), t = b && soRows(b).find(x => x.dataset.sid === id); if (t) $('[data-grip]', t).focus({ preventScroll: true });
+}, true);
+const grip = () => `<button type="button" class="mgrip" data-grip aria-label="Move up or down" title="Hold and move up or down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></button>`;
 
 /* ---------- drawer ---------- */
 function openDrawer(kind, id, k) { drawer = { kind, id, k }; renderDrawer(true); return false; }

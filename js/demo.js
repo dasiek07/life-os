@@ -22,7 +22,7 @@ function demoSwap(on) {
   S = s && s.v === 5 && s.recs ? s : { v: 5, recs: {} }; idx = null; if (on) demoLook();
   swapIn(L, l || {}); if (!L.dev) L.dev = uid();
   L.timer = swapIn(T, L.timer && L.timer.segs ? { ...L.timer } : { mode: 'up', m: 25, run: false, seg: 0, segs: [], brk: false, label: '', cat: '', taskId: '' });
-  yCache = { sig: '', grid: '' }; galSig = []; gz = { s: 1, x: 0, y: 0 }; hoverEv = null; dyK = ''; dyA = ''; dyPop = 0; tkSub = ''; ywK = ''; lookSig = '';
+  yCache = { sig: '', grid: '' }; galSig = []; gz = { s: 1, x: 0, y: 0 }; hoverEv = null; dyK = ''; dyA = ''; dyPop = 0; ywK = ''; lookSig = '';
   seed(); idx = null; ver++; autoTx(); if (!on) tmCatchUp(); Object.values(panes).forEach(p => { p.at = ''; p.v = -1; });
   const db = $('#demoBtn'); db.classList.toggle('on', on); db.setAttribute('aria-checked', on);
   if (route !== 'settings' && !isVis(route)) route = 'today'; if (location.hash !== '#' + route) history.replaceState(null, '', '#' + route);
@@ -167,12 +167,12 @@ function demoSeed() {
     }
   }
   const open = (title, due, pri, tag, f = {}, ago = ri(1, 9)) => rec('task', { title, notes: '', pri, due: due == null ? '' : addDays(t0, due), s: '', e: '', tag, subs: [], done: false, doneAt: 0, ...f }, now - ago * 864e5);
-  const st = (...a) => a.map(([t, d], i) => ({ id: 's' + i, t, d }));
+  const st = (...a) => a.map(([t, d, k], i) => ({ id: 's' + i, t, d, ...(k ? { k: k.map(([t2, d2], j) => ({ id: 'k' + j, t: t2, d: d2 })) } : {}) }));
   open('Return library books', -1, 0, 'home');
-  open('Finish inverse kinematics for the arm', 0, 1, 'robot', { notes: 'Two-link solution first, then add the wrist. Check the singularity near full stretch.', subs: st(['Derive the equations', true], ['Implement solve()', true], ['Limit joint speeds', false], ['Test on the real arm', false]) });
+  open('Finish inverse kinematics for the arm', 0, 1, 'robot', { notes: 'Two-link solution first, then add the wrist. Check the singularity near full stretch.', subs: st(['Derive the equations', true], ['Implement solve()', true], ['Limit joint speeds', false], ['Test on the real arm', false, [['Clear the desk', true], ['Slow speed first', false]]]) });
   open('Calculus set 27', 0, 2, 'calculus', { subs: st(['Problems 1–5', true], ['Problems 6–10', false]) });
   open('Meeting with thesis supervisor', 0, 2, 'study', { s: '14:30', e: '15:00' });
-  open('Reply to the internship offer', 0, 0, 'career');
+  open('Reply to the internship offer', 0, 0, 'career', { e: '20:00' });
   open('Buy filament', 0, 3, 'home');
   open('Water the plants', 1, 0, 'home', { rep: 'd3' }); open('Weekly review', 4, 2, 'review', { rep: 'weekly' });
   open('Slides for the robotics club', 1, 2, 'robot', { subs: st(['Outline', true], ['Photos', false], ['Rehearse once', false]) });

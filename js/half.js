@@ -70,10 +70,14 @@ function cvMount(v) {
 }
 
 /* ---------- Android: no system strip on top ----------
-   A page may only ask for the whole screen right after a touch, so the first tap does it. */
+   A page may only ask for the whole screen right after a touch, so the first tap does it, and
+   the next tap does it again when Android brought the strip back. Many tablets introduce
+   themselves as a computer ("desktop site"), so a Linux with a touch screen counts as Android. */
 {
-  const and = /Android/i.test(navigator.userAgent), tab = Math.min(screen.width, screen.height) >= 600, want = () => { const v = SET().fs; return and && (v === 'on' || v !== 'off' && tab); };
+  const ua = navigator.userAgent, and = /Android/i.test(ua) || /Linux|CrOS/i.test(ua) && navigator.maxTouchPoints > 0 && matchMedia('(pointer:coarse)').matches, tab = Math.min(screen.width, screen.height) >= 540, want = () => { const v = SET().fs; return and && (v === 'on' || v !== 'off' && tab); };
   // new installations start without the strip from the first moment
   if (and && tab && want()) { const m = $('link[rel=manifest]'); if (m) m.href = 'manifest-tablet.webmanifest'; }
-  addEventListener('click', e => { if (!want() || document.fullscreenElement || matchMedia('(display-mode:fullscreen)').matches || !e.target.closest || e.target.closest('input,textarea,select,[contenteditable],a')) return; const r = document.documentElement; if (r.requestFullscreen) r.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }, true);
+  // the end of any touch counts, also of a swipe or a scroll that never becomes a click
+  let busy = 0; const ask = e => { if (busy || !want() || isTyping() || document.fullscreenElement || matchMedia('(display-mode:fullscreen)').matches || !e.target.closest || e.target.closest('input,textarea,select,[contenteditable],a')) return; const r = document.documentElement; if (!r.requestFullscreen) return; busy = 1; r.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}).then(() => { busy = 0; }); };
+  addEventListener('touchend', ask, { capture: true, passive: true }); addEventListener('click', ask, true);
 }

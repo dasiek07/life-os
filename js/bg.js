@@ -186,9 +186,11 @@ const BG = (() => {
     for (const e of document.getElementsByClassName('osat')) e.style.transform = `rotate(${(now / 1000 * +e.dataset.v % 360).toFixed(2)}deg)`;
     const q = now % 2600 / 2600; for (const e of document.getElementsByClassName('ohalo')) { e.style.transform = `scale(${(.5 + 1.6 * q * (2 - q)).toFixed(3)})`; e.style.opacity = (.8 * (1 - q)).toFixed(3); }
   }
+  // while a page is being scrolled the background steps back, so the scrolling gets the time
+  const touch = matchMedia('(pointer:coarse)').matches; let calm = 0; ['scroll', 'touchmove'].forEach(n => addEventListener(n, () => { calm = performance.now() + 180; }, { capture: true, passive: true }));
   function loop(now) {
     raf = requestAnimationFrame(loop); if (document.hidden) { last = now; return; }
-    const warping = now < wEnd, step = I ? 5 : ZN ? 12 : warping ? 14 : !document.hasFocus() ? 50 : avg > 26 ? 40 : 20; if (now - last < step - 2) return;
+    const warping = now < wEnd, step = I ? 5 : ZN ? 12 : warping ? 14 : !document.hasFocus() ? 50 : now < calm ? 66 : avg > 26 ? 40 : touch ? 33 : 20; if (now - last < step - 2) return;
     const dt = Math.min(80, now - last); last = now; avg += (Math.min(60, dt) - avg) * .02; T0 += dt; const was = I; draw(now, dt); if (!I && !ZN) orbits(now); if (was && !I && !live) run();
   }
   function size() {

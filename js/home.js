@@ -242,7 +242,7 @@ function handStrip(k) {
   if (st.hcheck) out.push(`<div class="hs hs-mood"><small>${d.mood != null ? 'Feeling ' + MOODS[d.mood].toLowerCase() : 'How are you?'}</small><div class="mm">${[0, 1, 2, 3, 4].map(i => `<button class="${d.mood === i ? 'on' : ''}" data-act="mood" data-k="${k}" data-v="${i}" title="${MOODS[i]}" aria-label="Mood: ${MOODS[i]}">${moon(MOON_F[i], 24)}</button>`).join('')}</div></div>
     <div class="hs hs-en"><small>${d.energy ? 'Energy: ' + ENERGY[d.energy - 1].toLowerCase() : 'Energy'}</small><div class="ee">${[1, 2, 3, 4, 5].map(i => `<button class="${d.energy >= i ? 'lit' : ''}" style="--h:${30 + i * 14}%" data-act="day-scale" data-k="${k}" data-f="energy" data-v="${i}" title="${ENERGY[i - 1]}" aria-label="Energy: ${ENERGY[i - 1]}"></button>`).join('')}</div></div>`);
   st.hstats.forEach(id => {
-    if (id === 'habits') { const hs = habits(); if (!hs.length) return; const n = hs.filter(h => h.days && h.days[k]).length; out.push(`<div class="hs hs-hab"><small ${isVis('habits') ? 'data-act="go" data-v="habits" class="lk"' : ''}>Habits ${n} of ${hs.length}</small><div class="hh">${hs.slice(0, 7).map(h => `<button class="${h.days && h.days[k] ? 'on' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${k}" data-tip="${esc(h.n)}" aria-label="${esc(h.n)}">${esc(h.n[0] || '·')}</button>`).join('')}</div></div>`); return; }
+    if (id === 'habits') { const hs = habDay(k); if (!hs.length) return; const n = hs.filter(h => habOn(h, k)).length; out.push(`<div class="hs hs-hab"><small ${isVis('habits') ? 'data-act="go" data-v="habits" class="lk"' : ''}>Habits ${n} of ${hs.length}</small><div class="hh">${hs.slice(0, 7).map(h => `<button class="${h.days && h.days[k] ? 'on' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${k}" data-tip="${esc(h.n)}" aria-label="${esc(h.n)}">${esc(h.n[0] || '·')}</button>`).join('')}</div></div>`); return; }
     const f = HST[id]; if (!f) return; const x = f(k);
     out.push(`<button class="hs" ${x.act || (x.go && isVis(x.go) ? `data-act="go" data-v="${x.go}"` : 'data-act="noop"')}><b>${esc(x.b)}</b><small>${esc(tr(x.s))}</small>${x.p != null ? `<i style="width:${clamp(x.p, 0, 100).toFixed(1)}%"></i>` : ''}</button>`);
   });
@@ -341,7 +341,7 @@ function summaryTiles() {
   const soon = openDl().filter(d => diffDays(d.d) <= 3).length;
   const open = tasksDueToday().length;
   const cut = s => s.length > 24 ? s.slice(0, 23) + '…' : s;
-  const hs = habits(), all4 = {
+  const hs = habDay(k), all4 = {
     habits: () => ({ go: 'habits', l: 'Habits today', b: `${hs.filter(h => h.days && h.days[k]).length} of ${hs.length}` }),
     water: () => ({ go: 'body', l: 'Water', b: num(DAY(k).water || 0) + ' ml' }),
     money: () => ({ go: 'money', l: 'Balance', b: dec(balance(), 0) + ' ' + cur() }),

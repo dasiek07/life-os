@@ -79,7 +79,7 @@ setInterval(() => {
   tmTick();
   const m = nowMin();
   if (today() !== lastDay) { lastDay = today(); lastMin = m; autoTx(); softRender(); }
-  else if (m !== lastMin) { lastMin = m; if (document.body.classList.contains('booting') || introOn) { /* the page is on its way in */ } else if (route === 'today' || route === 'focus') softRender(); else paintHeader(); }
+  else if (m !== lastMin) { lastMin = m; if (document.body.classList.contains('booting') || introOn) { /* the page is on its way in */ } else if (route === 'today' || route === 'focus' || route === 'tasks') softRender(); else paintHeader(); }
 }, 250);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 setInterval(checkVersion, 5 * 60000); setTimeout(checkVersion, 8000);
