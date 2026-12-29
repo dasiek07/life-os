@@ -30,7 +30,7 @@ document.addEventListener('pointerdown', e => {
   } else if (e.target.closest('.fs')) return;
   else if (p.d > RP - wp / 2 - 3 && p.d < 199) drw = { ...base, band: 'p', mode: 'new', a: grid(p.m), r: [grid(p.m), grid(p.m) + 15], c: '#ffffff' };
   else if (p.d > 122 && p.d <= RP - wp / 2 - 3 && k <= today()) drw = { ...base, band: 'f', mode: 'new', a: grid(p.m), r: [grid(p.m), grid(p.m) + 15], c: typeOf(T.cat || (ftypes()[0] || {}).id).c };
-  if (drw && touch) drwT = setTimeout(drwOn, 260);
+  if (drw && touch) drwT = setTimeout(drwOn, 380);
 });
 document.addEventListener('pointermove', e => {
   const d = drw; if (!d) return; const far = Math.hypot(e.clientX - d.x, e.clientY - d.y);
@@ -50,7 +50,7 @@ document.addEventListener('pointerup', () => {
   const d = drwOff(); if (!d) return; if (!d.on) return; eatClick(); const [a, b] = d.r, z = Math.min(b, 1439);
   if (d.mode === 'new' && Math.abs(d.acc) < 4) { setTimeout(() => render(false), 0); return; }
   if (d.mode !== 'new') { const f = { s: fromMin(a), e: fromMin(z) }; upd(d.p.id, f); snd('drop'); toast(`${mk(d.p.n)}: ${f.s}–${f.e}`, () => { upd(d.p.id, { s: d.p.s, e: d.p.e }); render(false); }); setTimeout(() => render(false), 0); return; }
-  if (d.band === 'f') { const r = addManual(d.k, a, b, '', T.cat || (ftypes()[0] || {}).id || ''); setTimeout(() => { render(false); if (r) openDrawer('sess', r.id); }, 0); return; }
+  if (d.band === 'f') { const r = addManual(d.k, a, b, '', T.cat || (ftypes()[0] || {}).id || ''); setTimeout(() => { render(false); if (r && r.id) openDrawer('sess', r.id); }, 0); return; }
   setTimeout(() => planNew(d.k, a, z), 0);
 });
 // a drawn block exists at once; the panel only asks for its name

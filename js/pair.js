@@ -66,7 +66,7 @@ function myShare() {
   const sh = SHARE(), t = today(), days = {}, foc = {}, resp = {};
   for (let i = -35; i <= 120; i++) {
     const k = addDays(t, i), l = ownBlocks(k).filter(b => b.kind === 'plan' || sh.tasks); if (l.length) days[k] = l.slice(0, 40).map(b => { const p = R(b.id) || {}, open = sh.names || p.tog; return [b.s, b.kind === 'plan' ? b.e || fromMin(b.b) : fromMin(b.b), open ? b.n : '', b.kind === 'task' ? 't' : 'p', b.id, p.tog ? 1 : 0, open && b.more ? b.more : '', open ? b.c : '']; });
-    if (sh.focus && i <= 0 && i > -32) { const s = sessOn(k).flatMap(x => segsOf(x).map(g => { const [a, b] = span(g, k), ty = typeOf(x.cat); return [a, Math.max(a + 1, b), sh.names ? ty.n : '', ty.c]; })); if (s.length) foc[k] = s; }
+    if (sh.focus && i <= 0 && i > -32) { const s = focOn(k).map(({ x, a, b }) => { const ty = typeOf(x.cat); return [a, Math.max(a + 1, b), sh.names ? ty.n : '', ty.c]; }); if (s.length) foc[k] = s; }
   }
   all('resp').forEach(r => { if (r.k >= addDays(t, -7)) resp[r.on + '|' + r.k] = r.r; });
   const live = sh.live && active() && !T.brk && T.run ? { since: (T.segs[0] || [T.seg])[0], type: sh.names ? typeOf(T.cat).n : '', col: typeOf(T.cat).c } : null;

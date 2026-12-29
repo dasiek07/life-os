@@ -27,30 +27,77 @@ ACT.sfx2 = () => { AU.set('sfx', AU.P.sfx ? 0 : 1); renderDrawer(); return false
 
 /* ---------- swipe ---------- */
 let sp = null;
-const NOSW = '.hbs,.cw,.cvw,.segs,.dy-s,.gx,.dy-pop,input,textarea,select,.rng,.tlx,[data-fdial],.yh,.j-year,.tabrow';
+const NOSW = '[data-slide],.jwk,.hrws,.glm,.cps,.hbs,.cw,.cvw,.segs,.dy-s,.gx,.dy-pop,input,textarea,select,.rng,.tlx,[data-fdial],.yh,.j-year,.tabrow';
 document.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' || !e.target.closest || !e.isPrimary) return; const t = e.target, row = t.closest('[data-swipe]'), sheet = t.closest('#drawer');
-  if (sheet) { const s = $('.dr-in', sheet); if (innerWidth <= 760 && s && s.scrollTop <= 0 && !t.closest('input,textarea,select')) sp = { k: 'sheet', el: sheet, x: e.clientX, y: e.clientY, t: performance.now() }; return; }
+  if (sheet) { const s = $('.dr-in', sheet); if (!s || t.closest('input,textarea,select,[data-grip],.rng,.segs')) return;
+    // phone: pull the sheet down; tablet: push the panel out to the right
+    if (innerWidth > 760) sp = { k: 'side', el: sheet, x: e.clientX, y: e.clientY, t: performance.now() }; else if (s.scrollTop <= 0 || t.closest('.dr-head')) sp = { k: 'sheet', el: sheet, x: e.clientX, y: e.clientY, t: performance.now() }; return; }
   if (row) { sp = { k: 'row', el: row, id: row.dataset.id, r: row.getBoundingClientRect(), x: e.clientX, y: e.clientY }; return; }
   const card = t.closest('#view .card'); if (!card || t.closest(NOSW)) return; if (stepBtn(card, 1) || stepBtn(card, -1)) sp = { k: 'card', el: card, x: e.clientX, y: e.clientY, t: performance.now() };
 });
 document.addEventListener('pointermove', e => {
   const s = sp; if (!s || e.pointerType === 'mouse') return; if (drw && drw.on || calDrag && calDrag.on) { sp = null; return; } const dx = e.clientX - s.x, dy = e.clientY - s.y;
-  if (!s.on) { if (s.k === 'sheet' ? dy < -6 || Math.abs(dx) > 14 : Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sp = null; return; } if (s.k === 'sheet' ? dy < 10 : Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.3) return; s.on = 1; if (s.k === 'row') { s.u = document.createElement('div'); s.u.className = 'swu'; document.body.append(s.u); } }
+  if (!s.on) { if (s.k === 'sheet' ? dy < -6 || Math.abs(dx) > 14 : s.k === 'side' && dx < -10 || Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx) * .7) { sp = null; return; } if (s.k === 'sheet' ? dy < 10 : Math.abs(dx) < 18 || Math.abs(dx) < Math.abs(dy) * 1.8) return; s.on = 1; if (s.k === 'row') { s.u = document.createElement('div'); s.u.className = 'swu'; document.body.append(s.u); } }
   s.dx = dx; s.dy = dy;
   if (s.k === 'sheet') { s.el.style.transition = 'none'; s.el.style.transform = `translateY(${Math.max(0, dy)}px)`; }
+  else if (s.k === 'side') { s.el.style.transition = 'none'; s.el.style.transform = `translateX(${Math.max(0, dx)}px)`; }
   else if (s.k === 'row') {
-    const go1 = Math.abs(dx) > 84, t = R(s.id) || {}; if (go1 !== s.go) { s.go = go1; if (go1) buzz(10); } s.el.style.transform = `translateX(${dx / Z}px)`;
+    const go1 = Math.abs(dx) > 100, t = R(s.id) || {}; if (go1 !== s.go) { s.go = go1; if (go1) buzz(10); } s.el.style.transform = `translateX(${dx / Z}px)`;
     s.u.className = `swu ${dx > 0 ? 'ok' : 'mv'} ${go1 ? 'go' : ''}`; s.u.textContent = tr(dx > 0 ? 'Done' : t.due === today() ? 'Tomorrow' : 'Today'); s.u.style.cssText = `top:${s.r.top}px;height:${s.r.height}px;width:${Math.max(0, Math.abs(dx) - 6)}px;${dx > 0 ? `left:${s.r.left}px` : `left:${s.r.right + dx + 6}px`}`;
   } else if (s.k === 'card') { const b = $('.cl-b,.vp-m .list,.rw', s.el); if (b && SET().motion === 'full') { b.style.transform = `translateX(${clamp(dx * .35, -70, 70)}px)`; s.b = b; } }
 });
 function swEnd(ok) {
   const s = sp; sp = null; if (!s || !s.on) return; eatClick(); const dx = s.dx || 0, dy = s.dy || 0;
+  if (s.k === 'side') { s.el.style.transition = ''; s.el.style.transform = ''; if (ok && (dx > 130 || dx > 45 && performance.now() - s.t < 280)) closeDrawer(); return; }
   if (s.k === 'sheet') { s.el.style.transition = ''; s.el.style.transform = ''; if (ok && (dy > 120 || dy > 40 && performance.now() - s.t < 260)) closeDrawer(); return; }
   if (s.k === 'row') { s.u.remove(); s.el.animate([{ transform: s.el.style.transform }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.16,1,.3,1)' }); s.el.style.transform = ''; if (!ok || !s.go) return; const t = R(s.id); if (!t) return; const f = dx > 0 ? 'task-toggle' : 'task-due'; setTimeout(() => { if (ACT[f]({ dataset: { id: s.id, v: t.due === today() ? 'tomorrow' : 'today' }, closest: () => null, classList: s.el.classList }) !== false) render(false); }, 60); return; }
-  if (s.b) { s.b.style.transform = ''; } if (ok && Math.abs(dx) > 46) { const b = stepBtn(s.el, dx < 0 ? 1 : -1); if (b && !b.disabled) setTimeout(() => b.click(), 50); }
+  if (s.b) { s.b.style.transform = ''; } if (ok && Math.abs(dx) > 60) { const b = stepBtn(s.el, dx < 0 ? 1 : -1); if (b && !b.disabled) setTimeout(() => b.click(), 50); }
 }
 document.addEventListener('pointerup', () => swEnd(true)); document.addEventListener('pointercancel', () => swEnd(false));
+/* ---------- slide and hold ----------
+   [data-slide]: put a finger on one of the choices and slide to another, it counts where you let go.
+   The bar at the bottom works the same way. [data-hold]: a longer press opens the details. */
+let sl = null, hd = null;
+const slAt = (s, e) => { const l = s.l, x = e.clientX; let b = null, d = 1e9; l.forEach(([el, r]) => { const q = x < r.left ? r.left - x : x > r.right ? x - r.right : 0; if (q < d) { d = q; b = el; } }); return b; };
+document.addEventListener('pointerdown', e => {
+  sl = null; clearTimeout(hd && hd.t); hd = null; if (e.pointerType === 'mouse' || !e.isPrimary || !e.target.closest) return;
+  const b = e.target.closest('[data-slide],#bnav'); if (b) { const l = [...b.children].filter(x => x.tagName === 'BUTTON' && !x.disabled).map(x => [x, x.getBoundingClientRect()]); if (l.length) sl = { b, l, x: e.clientX, y: e.clientY, id: e.pointerId }; }
+  const h = e.target.closest('[data-hold]'); if (h) { hd = { h, x: e.clientX, y: e.clientY }; hd.t = setTimeout(() => { if (!hd) return; hd = null; buzz(14); eatNext(); openDrawer('habit', h.dataset.id); }, 480); }
+});
+document.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') return; if (hd && Math.hypot(e.clientX - hd.x, e.clientY - hd.y) > 9) { clearTimeout(hd.t); hd = null; }
+  const s = sl; if (!s || s.id !== e.pointerId) return;
+  if (!s.on) { if (Math.abs(e.clientX - s.x) < 14) return; s.on = 1; s.b.classList.add('sliding'); }
+  const n = slAt(s, e); if (n !== s.n) { if (s.n) s.n.classList.remove('hov'); s.n = n; n.classList.add('hov'); buzz(6); snd('tick'); }
+});
+const slEnd = ok => { clearTimeout(hd && hd.t); hd = null; const s = sl; sl = null; if (!s || !s.on) return; s.b.classList.remove('sliding'); if (s.n) s.n.classList.remove('hov'); eatClick(); if (ok && s.n && !(s.n.classList.contains('on') && s.n.dataset.act !== 'nav-more')) setTimeout(() => s.n.click(), 50); };
+document.addEventListener('pointerup', () => slEnd(true)); document.addEventListener('pointercancel', () => slEnd(false));
+// the click that follows a long press must not count as a tap
+function eatNext() { const f = c => { c.stopPropagation(); c.preventDefault(); off(); }, off = () => { removeEventListener('click', f, true); }; addEventListener('click', f, true); addEventListener('pointerup', () => setTimeout(off, 60), { once: true, capture: true }); }
+
+/* ---------- fingers do not hover ----------
+   After a tap a touch screen keeps the "mouse is over it" look until the next tap somewhere else.
+   On such devices those rules are taken out of the styles, only the pressed look stays. */
+if (matchMedia('(hover:none)').matches) {
+  const clean = l => { for (let i = l.length - 1; i >= 0; i--) { const r = l[i]; if (r.selectorText) { if (!r.selectorText.includes(':hover')) continue; const s = r.selectorText.split(/,(?![^(]*\))/).filter(x => !x.includes(':hover')); if (s.length) r.selectorText = s.join(','); else (r.parentRule || r.parentStyleSheet).deleteRule(i); } else if (r.cssRules) clean(r.cssRules); } };
+  try { [...document.styleSheets].forEach(s => { let l; try { l = s.cssRules; } catch (e) { return; } clean(l); }); } catch (e) {}
+}
+
+/* ---------- the back gesture ----------
+   Back closes what is open, then goes to the tab before, and only then leaves the app. */
+const BK = { on: false, l: [] };
+if (coarse.matches) {
+  const arm = () => { if (BK.on) return; try { history.pushState({ bk: 1 }, '', '#' + route); BK.on = true; } catch (e) {} };
+  const g0 = go; go = id => { const was = shown; const r = g0(id); if (!BK.back && was && shown !== was) { BK.l = BK.l.filter(x => x !== shown); BK.l.push(was); if (BK.l.length > 6) BK.l.shift(); } return r; };
+  addEventListener('pointerup', () => setTimeout(arm, 0), true);
+  addEventListener('popstate', () => {
+    if (!BK.on) return; BK.on = false; let done = true; BK.back = 1;
+    if (introOn) done = false; else if (zenOn) zenExit(); else if (tour) tourEnd(); else if (qb) qbClose(); else if (drawer) closeDrawer(); else if (typeof dyPop !== 'undefined' && dyPop) { dyPop = 0; render(false); }
+    else { const p = BK.l.pop(); if (p && p !== route) go(p); else if (route !== 'today') go('today'); else done = false; }
+    BK.back = 0; if (done) arm(); else { history.replaceState(null, '', '#' + route); toast('Go back once more to close the app'); }
+  });
+}
 // a tap on the tip of a chart shows it for a moment, then it goes away by itself
 document.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') setTimeout(hideTip, 1600); });
 // the keyboard covers half of a phone: the bottom bar steps aside while you type

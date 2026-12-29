@@ -103,7 +103,7 @@ const DEF_SET = {
   theme: 'black', acc: 'white', cards: 'glass', rad: 'round', font: 'grotesk', size: 100, bg: 'drift', bgp: 100, motion: 'full', intro: 1,
   accx: '#9fd8ff', bfont: 'inter', dens: 'normal', tabst: 'pill', head: 'full', trans: 'rise', stars: 100, bgs: 100, shoot: 1,
   fade: 0, react: 4, mine: [], tagc: {},
-  moodc: 'moon', yv: 'hills', cwh: 'auto', fs: 'tab', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', ringk: 'soft', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1, steps: 1,
+  moodc: 'moon', yv: 'hills', cwh: 'auto', fs: 'tab', ringw: 'normal', ringl: 'around', ringc: 'clock', ringt: 'mid', ringk: 'soft', hstats: ['free', 'habits', 'streak', 'left'], hcheck: 1, steps: 1, gv: 'line',
   home: ['tasks', 'dl', 'focus'], tiles: ['tasks', 'focus', 'next', 'due'],
   ftypes: [{ id: 'study', n: 'Study' }, { id: 'code', n: 'Coding' }, { id: 'build', n: 'Project' }, { id: 'read', n: 'Reading' }, { id: 'admin', n: 'Admin' }, { id: 'other', n: 'Other' }],
   ftint: 'quiet', focusGoal: 120, lens: [25, 50, 90], breakMin: 5, autoBreak: 0, sound: 1,
@@ -111,7 +111,7 @@ const DEF_SET = {
   jtags: ['study', 'work', 'sport', 'friends', 'family', 'rest', 'creative', 'outside', 'sick', 'travel', 'love', 'stress'],
 };
 // the demo keeps your tabs and look, everything else in it is made up
-const LOOK = ['tabs', 'start', 'vcol', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'fade', 'react', 'mine', 'tagc', 'moodc', 'yv', 'cwh', 'fs', 'vshow', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck', 'steps'];
+const LOOK = ['tabs', 'start', 'vcol', 'theme', 'acc', 'cards', 'rad', 'font', 'size', 'bg', 'bgp', 'motion', 'intro', 'home', 'tiles', 'ftint', 'insts', 'prompts', 'accx', 'bfont', 'dens', 'tabst', 'head', 'trans', 'stars', 'bgs', 'shoot', 'fade', 'react', 'mine', 'tagc', 'moodc', 'yv', 'cwh', 'fs', 'vshow', 'ringw', 'ringl', 'ringc', 'ringt', 'ringk', 'hstats', 'hcheck', 'steps', 'gv'];
 const OLD_TABS = '[["today",1],["tasks",1],["focus",1],["money",1],["journal",1],["vault",1],["goals",0],["body",0]]';
 function demoLook() { try { const r = JSON.parse(localStorage.getItem(KEY)).recs.settings || {}, f = {}; LOOK.forEach(k => { if (r[k] != null) f[k] = r[k]; }); S.recs.settings = { ...f, id: 'settings', type: 'set', u: 1 }; } catch (e) {} }
 if (DEMO) demoLook();
@@ -470,10 +470,10 @@ ACT['drawer-close'] = () => closeDrawer();
 
 /* ---------- toast ---------- */
 let toastT, toastUndo = null;
-function toast(msg, undo) {
+function toast(msg, undo, label = 'Undo') {
   const t = $('#toast');
   toastUndo = undo || null;
-  t.innerHTML = `<span>${esc(tr(msg))}</span>${undo ? '<button data-act="toast-undo">Undo</button>' : ''}`;
+  t.innerHTML = `<span>${esc(tr(msg))}</span>${undo ? `<button data-act="toast-undo">${tr(label)}</button>` : ''}`;
   t.classList.add('on'); clearTimeout(toastT);
   toastT = setTimeout(() => { t.classList.remove('on'); toastUndo = null; }, undo ? 5000 : 2600);
 }
@@ -483,7 +483,8 @@ ACT['toast-undo'] = () => { if (toastUndo) toastUndo(); toastUndo = null; $('#to
 function hideTip() { const t = $('#tip'); if (t) t.classList.remove('on'); }
 document.addEventListener('pointerover', e => {
   const el = e.target.closest && e.target.closest('[data-tip]'), t = $('#tip');
-  if (!el || !el.dataset.tip) { hideTip(); return; }
+  // a finger that presses a button wants the button, not its explanation
+  if (!el || !el.dataset.tip || e.pointerType === 'touch' && el.closest('button,[data-act]') && el.dataset.act !== 'noop') { hideTip(); return; }
   const r = (el.querySelector('i') || el).getBoundingClientRect();
   t.textContent = el.dataset.tip === 'day' ? dayTip(el.dataset.k) : el.dataset.tip; t.classList.add('on');
   const w = t.offsetWidth / 2 + 8;

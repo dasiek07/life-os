@@ -31,8 +31,14 @@ const minOn = k => sessOn(k).reduce((a, x) => a + x.min, 0);
 const segsOf = x => x.segs && x.segs.length ? x.segs : [[x.start, x.start + x.min * 60000]];
 const endOf = x => { const s = segsOf(x); return s[s.length - 1][1]; };
 const minOf = ms => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); };
-// minutes from midnight of day k (a block that crosses midnight stops at 24:00)
-const span = ([a, b], k) => { const s = minOf(a); return [s, keyOf(b) === k ? Math.max(minOf(b), s + 1) : 1440]; };
+// A block belongs to the day it started on, and all its minutes count there. The calendar
+// shows it where it really was: past midnight the rest of it stands on the next day.
+// segOn: the part of [from, to] that lies on day k, in minutes from midnight, or null
+const segOn = ([a, b], k) => { const ka = keyOf(a), kb = keyOf(b); if (ka > k || kb < k) return null; if (ka < k && kb === k && minOf(b) < 1) return null; const s = ka < k ? 0 : minOf(a); return [s, kb > k ? 1440 : Math.max(minOf(b), s + 1)]; };
+// everything to draw on day k: { x: block, i: which part of it, a, b, late: it began the day before }
+const focOn = k => [...sessOn(addDays(k, -1)).filter(x => keyOf(endOf(x)) >= k), ...sessOn(k)].flatMap(x => segsOf(x).map((g, i) => { const s = segOn(g, k); return s && { x, i, a: s[0], b: s[1], late: keyOf(x.start) < k }; }).filter(Boolean));
+const liveOn = k => liveSegs().map(g => segOn(g, k)).filter(Boolean);
+const overMid = x => keyOf(endOf(x)) !== keyOf(x.start);
 const timeOnTask = t => all('sess').filter(x => x.taskId ? x.taskId === t.id : (x.label || '').toLowerCase() === t.title.toLowerCase()).reduce((a, x) => a + x.min, 0);
 const liveSegs = () => T.brk || !(T.run || T.segs.length) ? [] : T.run ? [...T.segs, [T.seg, Date.now()]] : T.segs.slice();
 
@@ -49,19 +55,41 @@ function tmStart() { if (!T.brk && !T.cat) T.cat = typeFor(T.label) || (ftypes()
 function tmPause() { if (T.run) T.segs.push([T.seg, Date.now()]); T.run = false; saveL(); }
 function tmToggle() { T.run ? tmPause() : tmStart(); }
 function tmReset() { Object.assign(T, { run: false, seg: 0, segs: [], brk: false }); saveL(); }
-// one record per calendar day, so "from – to" always reads right
+// one record per block, also when it runs past midnight
 function logSess(segs, f) {
-  const days = {};
-  segs.forEach(([a, b]) => { while (keyOf(a) !== keyOf(b)) { const mid = parseKey(addDays(keyOf(a), 1)).setHours(0, 0, 0, 0); if (mid > a) (days[keyOf(a)] = days[keyOf(a)] || []).push([a, mid - 1]); a = mid; } (days[keyOf(a)] = days[keyOf(a)] || []).push([a, b]); });
-  let last = null;
-  Object.values(days).forEach(ss => {
-    const min = Math.round(ss.reduce((x, s) => x + s[1] - s[0], 0) / 60000); if (min < 1) return;
-    const r = { start: ss[0][0], end: ss[ss.length - 1][1], min, label: '', cat: '', taskId: '', full: true, ...f };
-    if (ss.length > 1) r.segs = ss;
-    last = add('sess', r);
-  });
-  return last;
+  const min = Math.round(segs.reduce((x, s) => x + s[1] - s[0], 0) / 60000); if (min < 1) return null;
+  const r = { start: segs[0][0], end: segs[segs.length - 1][1], min, label: '', cat: '', taskId: '', full: true, ...f };
+  if (segs.length > 1) r.segs = segs;
+  return add('sess', r);
 }
+const tmFirst = () => (T.segs[0] || [T.seg])[0];
+/* it began earlier and is still going on: the timer runs on from that moment, as one block */
+const LIVE = { live: 1 };
+function tmFrom(s0, label, cat) {
+  if (T.brk) tmReset(); const was = active(), keep = { ...T, segs: T.segs.map(s => [...s]) };
+  if (was) { if (s0 >= tmFirst() && !T.segs.length) T.seg = s0; else if (T.segs.length) T.segs[0] = [Math.min(s0, T.segs[0][1] - 1000), T.segs[0][1]]; else T.seg = s0; if (!T.run) { T.run = true; T.seg = Date.now(); } }
+  else { if (label) { T.label = label; T.taskId = ''; } T.cat = cat || T.cat || typeFor(T.label) || (ftypes()[0] || {}).id || ''; Object.assign(T, { segs: [], run: true, seg: s0 }); }
+  if (T.mode === 'down' && elapsed() >= T.m * 60000) T.mode = 'up';
+  saveL(); snd('start'); setTimeout(() => render(false), 0);
+  if (was) toast(`Running since ${hm(s0)}`, () => { Object.assign(T, keep); saveL(); render(false); });
+  else toast(`Running since ${hm(s0)}`, () => { tmStop(); render(false); }, 'It is over');
+  return LIVE;
+}
+ACT['tm-since'] = () => openDrawer('since', '');
+ACT['tm-ago'] = el => { tmFrom(Date.now() - +el.dataset.m * 60000); closeDrawer(); return false; };
+ACT['tm-last'] = el => { tmFrom(+el.dataset.v); closeDrawer(); return false; };
+CHANGE['tm-at'] = el => {
+  if (!/^\d\d:\d\d$/.test(el.value)) return false; let s = parseKey(today()).setHours(0, toMin(el.value), 0, 0), n = Date.now();
+  if (s > n) s = parseKey(addDays(today(), -1)).setHours(0, toMin(el.value), 0, 0); // 23:40, chosen after midnight
+  if (n - s > 432e5) { toast('That is still in the future'); return false; } if (n - s < 6e4) return false;
+  tmFrom(s); closeDrawer(); return false;
+};
+DRAWERS.since = () => {
+  const on = active() && !T.brk, f = on ? tmFirst() : 0, l = [...sessOn(addDays(today(), -1)), ...sessOn(today())].sort((a, b) => endOf(b) - endOf(a))[0], e = l && endOf(l), n = Date.now(), free = e && n - e > 12e4 && n - e < 144e5;
+  return drHead('Started earlier?', on ? `Running since ${hm(f)}` : 'Pick when you really began. The timer runs on from there.') + `
+  <div class="dsec"><h4>Began</h4><div class="quick ago">${[5, 10, 15, 30, 45, 60, 90, 120].map(m => `<button class="pill" data-act="tm-ago" data-m="${m}">${dur(m)} ago</button>`).join('')}</div>${free ? `<button class="pill wide" data-act="tm-last" data-v="${e}">Right after the last block, ${hm(e)}</button>` : ''}</div>
+  <label class="fl">Or at<input type="time" data-ch="tm-at" value="${hm(on ? f : n - 9e5)}"></label><p class="hint">It stays one block, from that time until you press Finish.</p>`;
+};
 function tmFinish(at, full) {
   if (T.run) T.segs.push([T.seg, Math.max(T.seg, at)]);
   const segs = T.segs, brk = T.brk;
@@ -150,18 +178,18 @@ function timerBlock(size) {
 }
 
 /* ---------- timeline track (day row) ---------- */
-const HOURS0 = ks => { let lo = 7; ks.forEach(k => sessOn(k).forEach(x => segsOf(x).forEach(s => { lo = Math.min(lo, Math.floor(span(s, k)[0] / 60)); }))); return lo; };
+const HOURS0 = ks => { let lo = 7; ks.forEach(k => focOn(k).forEach(s => { lo = Math.min(lo, Math.floor(s.a / 60)); })); return lo; };
 function track(k, lo, big) {
   const a0 = lo * 60, W = 1440 - a0, pos = (a, b) => `left:${((a - a0) / W * 100).toFixed(3)}%;width:${(Math.max(1.5, b - a) / W * 100).toFixed(3)}%`;
   let h = '';
   for (let i = lo; i <= 24; i++) if ((i - lo) % (big ? 1 : 3) === 0 && i > lo && i < 24) h += `<s style="left:${(i - lo) / (24 - lo) * 100}%"></s>`;
   if (big) blocksFor(k).filter(b => b.b > a0).forEach(b => { h += `<em class="tp" style="${pos(Math.max(a0, b.a), b.b)}" data-tip="${esc(`Plan ${b.s}–${b.e} · ${b.n}`)}"><span>${esc(b.n)}</span></em>`; });
-  sessOn(k).forEach(x => segsOf(x).forEach((s, i) => {
-    const [a, b] = span(s, k), t = typeOf(x.cat);
+  focOn(k).forEach(({ x, i, a, b }) => {
+    const t = typeOf(x.cat);
     h += `<button class="tb" style="--c:${t.c};${pos(a, b)}" data-act="sess-open" data-id="${x.id}" data-s="${i}" data-tip="${esc(`${fromMin(a)}–${b === 1440 ? '24:00' : fromMin(b)} · ${t.n}${x.label ? ' · ' + x.label : ''}`)}">${big && (b - a) / W > .045 ? `<span>${esc(x.label || t.n)}</span>` : ''}</button>`;
-  }));
+  });
+  liveOn(k).filter(s => s[1] > a0).forEach(([a, b]) => { h += `<em class="tb live" style="--c:${typeOf(T.cat).c};${pos(Math.max(a0, a), b)}"></em>`; });
   if (k === today()) {
-    liveSegs().filter(s => keyOf(s[0]) === k).forEach(s => { const [a, b] = span(s, k); h += `<em class="tb live" style="--c:${typeOf(T.cat).c};${pos(Math.max(a0, a), b)}"></em>`; });
     if (nowMin() > a0) h += `<u style="left:${(nowMin() - a0) / W * 100}%"></u>`;
   }
   return `<div class="tlx ${big ? 'big' : ''}" data-track="${k}" data-lo="${lo}">${h}</div>`;
@@ -189,13 +217,17 @@ document.addEventListener('pointerup', () => {
   const { el, a, b, g } = drawT; drawT = null; if (g) g.remove();
   if (b - a < 5) { if (route === 'focus') toast('Drag along the line to add a block'); return; }
   const r = addManual(el.dataset.track, a, b, '', T.cat || (ftypes()[0] || {}).id || '');
-  if (r) setTimeout(() => { render(false); openDrawer('sess', r.id); }, 0);
+  if (r && r.id) setTimeout(() => { render(false); openDrawer('sess', r.id); }, 0);
 });
 function addManual(k, a, b, label, cat, note) {
   const s0 = parseKey(k).setHours(0, a, 0, 0); let e0 = parseKey(k).setHours(0, b, 0, 0);
   if (b <= a && b + 1440 - a <= 480) e0 = parseKey(k).setHours(24, b, 0, 0); // 23:00 to 01:00 runs past midnight
   if (s0 >= Date.now()) { toast('That is still in the future'); return null; }
-  if (e0 > Date.now()) e0 = Date.now();
+  // up to now means: still doing it. The timer takes over instead of a finished block
+  if (e0 >= Date.now() - 24e4 && Date.now() - s0 >= 6e4) {
+    const on = active() && !T.brk; if (on && s0 >= tmFirst()) { toast(`Running since ${hm(tmFirst())}`); return null; }
+    if (!on || !cat || cat === T.cat) return tmFrom(s0, label, cat);
+  }
   if (e0 - s0 < 60000) { toast('The end has to be after the start'); return null; }
   return logSess([[s0, e0]], { label: label || '', cat: cat || '', manual: true });
 }
@@ -204,7 +236,10 @@ function addManual(k, a, b, label, cat, note) {
 ACT['sess-open'] = el => openDrawer('sess', el.dataset.id);
 ACT['sess-del'] = el => { const r = remove(el.dataset.id); if (drawer && drawer.kind === 'sess') closeDrawer(); if (r) toast('Block deleted', () => { restore(r); render(false); }); };
 ACT['sess-type'] = el => { upd(el.dataset.id, { cat: el.dataset.v }); };
-ACT['sess-again'] = el => { const x = R(el.dataset.id); if (!x) return false; if (active()) tmFinish(Date.now(), true); Object.assign(T, { label: x.label || '', cat: x.cat || '', taskId: x.taskId || '' }); tmStart(); closeDrawer(); toast('Started: ' + (x.label || typeOf(x.cat).n)); };
+ACT['sess-again'] = el => { const x = R(el.dataset.id); if (!x) return false; if (active()) tmFinish(Date.now(), true); Object.assign(T, { label: x.label || '', cat: x.cat || '', taskId: x.taskId || '' });
+  // finished less than an hour ago: the same block goes on, the time between is a pause
+  if (Date.now() - endOf(x) < 36e5) { T.segs = segsOf(x).map(s => [...s]); T.mode = 'up'; remove(x.id); }
+  tmStart(); closeDrawer(); toast('Started: ' + (x.label || typeOf(x.cat).n)); };
 ACT['ft-col'] = el => { const v = el.dataset.v; setSet({ ftypes: ftypes().map(t => { if (t.id !== el.dataset.id) return t; const n = { ...t }; if (v) n.c = v; else delete n.c; return n; }) }); };
 CHANGE['ft-colx'] = el => ACT['ft-col']({ dataset: { id: el.dataset.id, v: el.value } });
 let ftOpen = '';
@@ -218,15 +253,16 @@ CHANGE['sess-f'] = el => {
   let s = x.start, e = endOf(x);
   const len = e - s;
   if (f === 'd') { const [h, m] = [new Date(s).getHours(), new Date(s).getMinutes()]; s = parseKey(el.value).setHours(h, m, 0, 0); e = s + len; }
-  if (f === 's') { s = parseKey(keyOf(s)).setHours(0, toMin(el.value), 0, 0); e = s + len; }
-  if (f === 'e') { e = parseKey(keyOf(s)).setHours(0, toMin(el.value), 0, 0); if (e <= s) return false; }
-  if (s > Date.now()) return false;
+  // the other end stays where it is, only an impossible one moves along
+  if (f === 's') { s = parseKey(keyOf(s)).setHours(0, toMin(el.value), 0, 0); if (s >= e) e = s + len; }
+  if (f === 'e') { e = parseKey(keyOf(s)).setHours(0, toMin(el.value), 0, 0); if (e <= s) e = parseKey(addDays(keyOf(s), 1)).setHours(0, toMin(el.value), 0, 0); }
+  if (s > Date.now() || e > Date.now() + 6e4 || e - s > 576e5) { toast(e - s > 576e5 ? 'The end has to be after the start' : 'That is still in the future'); return; }
   upd(x.id, { start: s, end: e, min: Math.max(1, Math.round((e - s) / 60000)), segs: undefined });
 };
 DRAWERS.sess = id => {
   const x = R(id); if (!x) return null;
   const e = endOf(x), pauses = (x.segs || []).length - 1;
-  return drHead('Work block', `${fmtDate(keyOf(x.start))} · ${hm(x.start)}–${hm(e)} · ${dur(x.min)}`) + `
+  return drHead('Work block', `${fmtDate(keyOf(x.start))} · ${hm(x.start)}–${hm(e)} · ${dur(x.min)}${overMid(x) ? ' · past midnight, counts for the first day' : ''}`) + `
   <div class="dsec"><h4>Type of work</h4><div class="tys">${typeChips('sess-type', x.cat, x.id)}</div></div>
   ${x.cat && ftypes().some(t => t.id === x.cat) ? `<div class="dsec"><h4>Colour of ${esc(typeOf(x.cat).n)}</h4>${ftSwatches(ftypes().find(t => t.id === x.cat), ftypes().findIndex(t => t.id === x.cat))}</div>` : ''}
   <label class="fl">What exactly<input id="dSess" data-in="sess-label" data-id="${x.id}" value="${esc(x.label || '')}" placeholder="e.g. Integrals, chapter 4" list="tmTasks" autocomplete="off"></label>
@@ -256,7 +292,7 @@ const fDay = () => L.fDay && L.fDay <= today() ? L.fDay : today();
 ACT['f-view'] = el => { L.fView = el.dataset.v; saveL(); };
 ACT['f-day'] = el => { const n = +el.dataset.v, st = (L.fView || 'day') === 'week' ? 7 : 1, k = n ? addDays(fDay(), n * st) : today(); L.fDay = k > today() ? today() : k; saveL(); };
 ACT['f-pick'] = el => { L.fDay = el.dataset.k; L.fView = 'day'; saveL(); };
-ACT['f-gap'] = el => { const r = addManual(el.dataset.k, +el.dataset.s, +el.dataset.v, '', T.cat); if (!r) return false; openDrawer('sess', r.id); };
+ACT['f-gap'] = el => { const r = addManual(el.dataset.k, +el.dataset.s, +el.dataset.v, '', T.cat); if (!r) return false; if (r.id) openDrawer('sess', r.id); };
 ACT['f-copy'] = () => {
   const ws = weekStart(fDay()), out = [];
   for (let i = 0; i < 7; i++) { const k = addDays(ws, i), l = sessOn(k); if (!l.length) continue; out.push(`${fmtDate(k, { year: true })} (${dur(minOn(k))})`); l.forEach(x => out.push(`  ${hm(x.start)}–${hm(endOf(x))}  ${typeOf(x.cat).n}${x.label ? ': ' + x.label : ''}  ${dur(x.min)}`)); }
@@ -294,7 +330,7 @@ FORM['log-add'] = f => {
   const i = f.querySelector('input'), k = f.dataset.k || fDay(), p = parseLog(i.value, k); if (!i.value.trim()) return false;
   if (!p) { toast('Start with a time, like 9-10:30 or 45m'); return false; }
   const r = addManual(k, p.a, p.b, p.label, p.cat); if (!r) return false;
-  i.value = ''; f.nextElementSibling.innerHTML = ''; toast(`${dur(p.b > p.a ? r.min : p.b + 1440 - p.a)} of ${mk(typeOf(p.cat).n)} added`);
+  i.value = ''; f.nextElementSibling.innerHTML = ''; if (r.live) return; toast(`${dur(p.b > p.a ? r.min : p.b + 1440 - p.a)} of ${mk(typeOf(p.cat).n)} added`);
 };
 
 /* ---------- the 24 hour ring: thin = plan, thick = what you did ---------- */
@@ -304,8 +340,8 @@ function focusDial(k) {
   for (let i = 0; i < 48; i++) { const h = i / 2, a = ang(i * 30), mj = h % 3 === 0, [x1, y1] = pt(mj ? 173 : 177, a), [x2, y2] = pt(181, a); s += `<line class="tick ${mj ? 'h' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; if (mj) { const [lx, ly] = pt(192, a); s += `<text class="hl sm" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}">${pad(h)}</text>`; } }
   blocksFor(k).forEach(b => { s += `<path class="fpl" d="${arc(168, b.a, Math.min(1439, Math.max(b.b, b.a + 4)))}" data-tip="${esc(`Plan ${b.s}–${b.e} · ${b.n}`)}"/>`; });
   s += `<circle class="ftr2" cx="200" cy="200" r="${FR}"/>`;
-  sessOn(k).forEach(x => segsOf(x).forEach((q, i) => { const [a, b] = span(q, k), t = typeOf(x.cat); s += `<path class="fa" style="--c:${t.c}" data-act="sess-open" data-id="${x.id}" data-s="${i}" d="${farc(a, b)}" data-tip="${esc(`${fromMin(a)}–${b === 1440 ? '24:00' : fromMin(b)} · ${t.n}${x.label ? ' · ' + x.label : ''}`)}"/>`; }));
-  if (isT) liveSegs().filter(q => keyOf(q[0]) === k).forEach(q => { const [a, b] = span(q, k); s += `<path class="fa live" style="--c:${typeOf(T.cat).c}" d="${farc(a, b)}"/>`; });
+  focOn(k).forEach(({ x, i, a, b }) => { const t = typeOf(x.cat); s += `<path class="fa" style="--c:${t.c}" data-act="sess-open" data-id="${x.id}" data-s="${i}" d="${farc(a, b)}" data-tip="${esc(`${fromMin(a)}–${b === 1440 ? '24:00' : fromMin(b)} · ${t.n}${x.label ? ' · ' + x.label : ''}`)}"/>`; });
+  liveOn(k).forEach(([a, b]) => { s += `<path class="fa live" style="--c:${typeOf(T.cat).c}" d="${farc(a, b)}"/>`; });
   // inner line: the countdown while a timer runs, otherwise the way to the daily goal
   const c = 2 * Math.PI * 126, part = active() && isT ? ringPart() : g ? Math.min(1, sum / g) : 0;
   s += `<circle class="fin" cx="200" cy="200" r="126"/><circle class="fin2" ${active() && isT ? 'data-tm="ring"' : ''} data-c="${c.toFixed(1)}" cx="200" cy="200" r="126" transform="rotate(-90 200 200)" style="stroke-dasharray:${c.toFixed(1)};stroke-dashoffset:${(c * (1 - part)).toFixed(1)}"/>`;
@@ -320,7 +356,7 @@ document.addEventListener('pointerdown', e => {
   const p = fAng(el, e); if (p.d < 128 || p.d > 186) return; const tch = e.pointerType !== 'mouse'; if (!tch) e.preventDefault();
   fdr = { el, k: el.dataset.fdial, st: Math.round(p.m / 5) * 5, prev: p.m, acc: 0, wait: tch, x: e.clientX, y: e.clientY };
   // a finger has to rest for a moment first, so the page can still be scrolled
-  if (tch) { const f = fdr; f.t = setTimeout(() => { if (fdr === f) { f.wait = false; buzz(12); } }, 260); }
+  if (tch) { const f = fdr; f.t = setTimeout(() => { if (fdr === f) { f.wait = false; buzz(12); } }, 380); }
 });
 const fdrSpan = () => { const e = Math.round((fdr.st + fdr.acc) / 5) * 5; return [clamp(Math.min(fdr.st, e), 0, 1435), clamp(Math.max(fdr.st, e), 5, 1440)]; };
 document.addEventListener('pointermove', e => {
@@ -329,7 +365,7 @@ document.addEventListener('pointermove', e => {
 });
 const fdrEnd = ok => {
   if (!fdr) return; clearTimeout(fdr.t); if (fdr.wait) { fdr = null; return; } const [a, b] = fdrSpan(), k = fdr.k, mv = Math.abs(fdr.acc) >= 4; fdr = null; const g = $('#fGhost'), n = $('#fNote'); if (g) g.setAttribute('d', ''); if (n) n.classList.remove('on');
-  if (!ok || !mv || b - a < 5) return; const r = addManual(k, a, b, '', T.cat || (ftypes()[0] || {}).id || ''); if (r) setTimeout(() => { render(false); openDrawer('sess', r.id); }, 0);
+  if (!ok || !mv || b - a < 5) return; const r = addManual(k, a, b, '', T.cat || (ftypes()[0] || {}).id || ''); if (r && r.id) setTimeout(() => { render(false); openDrawer('sess', r.id); }, 0);
 };
 document.addEventListener('pointerup', () => fdrEnd(true)); document.addEventListener('pointercancel', () => fdrEnd(false));
 
@@ -349,9 +385,9 @@ function weekDots(k) {
 }
 function focusMid(k) {
   const isT = k === today(), g = SET().focusGoal, sum = minOn(k), on = active() && isT, t = typeOf(T.cat);
-  const mid = on ? `<div class="fxn" style="--c:${T.brk ? '#aeb9d6' : t.c}"><i class="tdot"></i>${T.brk ? 'Break' : esc(t.n)}</div><div class="fxc" data-tm="time">${pad2t(shownSec())}</div><div class="fxs">${T.label && !T.brk ? esc(T.label) : '<span data-tm="state"></span>'}</div>
+  const mid = on ? `<div class="fxn" style="--c:${T.brk ? '#aeb9d6' : t.c}"><i class="tdot"></i>${T.brk ? 'Break' : esc(t.n)}</div><div class="fxc" data-tm="time">${pad2t(shownSec())}</div><div class="fxs">${T.label && !T.brk ? esc(T.label) : ''}</div>${T.brk ? '' : `<button class="fxe" data-act="tm-since" title="Started earlier?"><span data-tm="state"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg></button>`}
       <div class="fbtns center"><button class="btn primary" data-act="tm-go">${T.run ? 'Pause' : 'Resume'}</button><button class="btn" data-act="tm-stop">${T.brk ? 'End break' : 'Finish'}</button></div>${T.brk ? '' : '<button class="zenb" data-act="zen" title="Only the timer, the music and the dark (Z)"><i></i>Full focus</button>'}`
-    : `<div class="fxn">${isT ? 'Tracked today' : fmtDate(k)}</div><div class="fxc">${sum ? dur(sum) : '0m'}</div><div class="fxs">${g ? (sum >= g ? 'goal reached' : `${dur(g - sum)} to your goal`) : ''}</div>${isT ? `<div class="fbtns center"><button class="btn primary" data-act="tm-go">Start ${esc(typeOf(T.cat || (ftypes()[0] || {}).id).n)}</button></div>` : ''}`;
+    : `<div class="fxn">${isT ? 'Tracked today' : fmtDate(k)}</div><div class="fxc">${sum ? dur(sum) : '0m'}</div><div class="fxs">${g ? (sum >= g ? 'goal reached' : `${dur(g - sum)} to your goal`) : ''}</div>${isT ? `<div class="fbtns center"><button class="btn primary" data-act="tm-go">Start ${esc(typeOf(T.cat || (ftypes()[0] || {}).id).n)}</button></div><button class="fxe" data-act="tm-since">Started earlier?</button>` : ''}`;
   return `<section class="card fx-c tm-box">${focusHead(k, 'day')}
     <div class="fxd dial-wrap" data-fdial="${k}">${dialOrbits(k, FR)}<svg class="dial" viewBox="0 0 400 400">${focusDial(k)}</svg><div class="fx-mid">${mid}</div><div class="fnote" id="fNote"></div></div>
     ${weekDots(k)}</section>`;
@@ -363,16 +399,20 @@ function focusHead(k, v) {
 }
 function focusLog(k, days) {
   const l = sessOn(k), sum = minOn(k), out = []; let prev = null;
+  // what ran over from the evening before is shown, but its minutes stay on that day
+  sessOn(addDays(k, -1)).filter(x => overMid(x) && segOn(segsOf(x)[segsOf(x).length - 1], k)).forEach(x => { const t = typeOf(x.cat), e = endOf(x); prev = minOf(e); out.push(`<div class="row lrow over" ${days ? `data-ev="s${x.id}"` : ''} data-act="sess-open" data-id="${x.id}" style="--c:${t.c}"><span class="lt"><b>00:00</b><small>${hm(e)}</small></span><i class="lb"></i><span class="t">${esc(x.label || t.n)}<small>since ${hm(x.start)} the day before, counted there</small></span></div>`); });
   l.forEach(x => {
     const a = minOf(x.start), gap = prev == null ? 0 : a - prev, t = typeOf(x.cat), e = endOf(x);
     if (gap >= 20) out.push(`<button class="gap" data-act="f-gap" data-k="${k}" data-s="${prev}" data-v="${a}" title="Fill this gap"><i></i><em>${dur(gap)} free · fill in</em><i></i></button>`);
-    out.push(`<div class="row lrow" ${days ? `data-ev="s${x.id}"` : ''} data-act="sess-open" data-id="${x.id}" style="--c:${t.c}"><span class="lt"><b>${hm(x.start)}</b><small>${hm(e)}</small></span><i class="lb"></i><span class="t">${esc(x.label || t.n)}<small>${x.label ? esc(t.n) : ''}${x.note ? (x.label ? ' · ' : '') + esc(x.note.slice(0, 60)) : ''}</small></span><b>${dur(x.min)}</b><button class="x" data-act="sess-del" data-id="${x.id}" aria-label="Delete block">×</button></div>`);
+    out.push(`<div class="row lrow" ${days ? `data-ev="s${x.id}"` : ''} data-act="sess-open" data-id="${x.id}" style="--c:${t.c}"><span class="lt"><b>${hm(x.start)}</b><small>${hm(e)}</small></span><i class="lb"></i><span class="t">${esc(x.label || t.n)}<small>${x.label ? esc(t.n) : ''}${overMid(x) ? (x.label ? ' · ' : '') + tr('past midnight') : ''}${x.note ? (x.label ? ' · ' : '') + esc(x.note.slice(0, 60)) : ''}</small></span><b>${dur(x.min)}</b><button class="x" data-act="sess-del" data-id="${x.id}" aria-label="Delete block">×</button></div>`);
     prev = keyOf(e) === k ? Math.max(prev || 0, minOf(e)) : 1440;
   });
-  if (k === today() && active() && !T.brk) { const t = typeOf(T.cat); out.push(`<div class="row lrow now" style="--c:${t.c}"><span class="lt"><b>${hm((T.segs[0] || [T.seg])[0])}</b><small>now</small></span><i class="lb"></i><span class="t">${esc(T.label || t.n)}<small>${T.label ? esc(t.n) : T.run ? 'running' : 'paused'}</small></span><b data-tm="time">${pad2t(shownSec())}</b></div>`); }
-  const ty = byType(l);
-  return `<section class="card fx-r ${days ? 'dy-l' : ''}"><div class="ch">${days && Pair.on ? sideSegs() : `<h2>${days ? 'Focus log' : 'Log'}</h2>`}<span class="meta">${l.length ? `${plural(l.length, 'block')} · ${dur(sum)}` : relDay(k)}</span></div>
-    ${ty.length ? `<div class="shr">${ty.map(x => `<i style="flex:${x.v};background:${x.t.c}" data-tip="${esc(`${x.t.n}: ${dur(x.v)}`)}"></i>`).join('')}</div><div class="shl">${ty.slice(0, 4).map(x => `<span><i class="tdot" style="--c:${x.t.c}"></i>${esc(x.t.n)} ${Math.round(x.v / sum * 100)}%</span>`).join('')}</div>` : ''}
+  if (k === today() && active() && !T.brk) { const t = typeOf(T.cat); out.push(`<div class="row lrow now" style="--c:${t.c}"><span class="lt"><b>${hm((T.segs[0] || [T.seg])[0])}</b><small>now</small></span><i class="lb"></i><span class="t">${esc(T.label || t.n)}<small>${T.label ? esc(t.n) : T.run ? 'running' : 'paused'}${keyOf(tmFirst()) < k ? ' · ' + tr('counts for yesterday') : ''}</small></span><b data-tm="time">${pad2t(shownSec())}</b></div>`); }
+  const ty = byType(l), who = days ? cWho() : 'me';
+  if (days && who === 'you') out.length = 0;
+  if (days && Pair.on && who !== 'me') out.push(pairLog(k));
+  return `<section class="card fx-r ${days ? 'dy-l' : ''}"><div class="ch">${days && Pair.on ? sideSegs() : `<h2>${days ? 'Focus log' : 'Log'}</h2>`}<span class="meta">${l.length ? `${plural(l.length, 'block')} · ${dur(sum)}` : relDay(k)}</span></div>${days && Pair.on ? whoBar('sml') : ''}
+    ${ty.length && who !== 'you' ? `<div class="shr">${ty.map(x => `<i style="flex:${x.v};background:${x.t.c}" data-tip="${esc(`${x.t.n}: ${dur(x.v)}`)}"></i>`).join('')}</div><div class="shl">${ty.slice(0, 4).map(x => `<span><i class="tdot" style="--c:${x.t.c}"></i>${esc(x.t.n)} ${Math.round(x.v / sum * 100)}%</span>`).join('')}</div>` : ''}
     <div class="list" data-scroll="${days ? 'dlog' : 'flog'}">${(days ? out : out.reverse()).join('') || empty(days ? (k > today() ? 'This day is still ahead. Your focus sessions will show up here.' : k === today() ? 'Nothing tracked yet today.' : 'Nothing was tracked.') : k === today() ? 'Tap a type on the left to start. Every block lands here with its start and end.' : 'Nothing tracked. Add it below, or drag around the ring.')}</div>
     ${days && k > today() ? '' : `<form class="adder" data-form="log-add" ${days ? `data-k="${k}"` : ''}><input id="${days ? 'dyLog' : 'qLog'}" ${days ? '' : 'data-quick'} data-in="log-preview" placeholder="Forgot one? 9-10:30 study integrals" autocomplete="off"><button class="plus" aria-label="Add block">+</button></form><div class="qprev"></div>`}</section>`;
 }

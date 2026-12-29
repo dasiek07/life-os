@@ -24,7 +24,7 @@ function zenEnter() {
   zenHush = !AU.want; if (zenHush) AU.start(); AU.zen(true);
   $('#zen').dataset.k = ''; document.body.classList.add('zenon'); $('#zen').classList.add('on'); zenPaint(); zenWake();
   if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { zenLock = l; if (!zenOn) l.release(); }, () => {});
-  clearInterval(zenInt); zenInt = setInterval(() => { if (!zenEnd && !zenCan()) { const s = sessOn(today()).slice(-1)[0]; zenDone(s ? dur(s.min) : ''); } else zenPaint(); }, 500);
+  clearInterval(zenInt); zenInt = setInterval(() => { if (!zenEnd && !zenCan()) { const s = [...sessOn(addDays(today(), -1)), ...sessOn(today())].sort((a, b) => endOf(a) - endOf(b)).pop(); zenDone(s ? dur(s.min) : ''); } else zenPaint(); }, 500);
   return false;
 }
 // the session is over: say so for a moment, then the app comes back

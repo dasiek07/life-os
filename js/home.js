@@ -169,11 +169,10 @@ function dialSVG(k, o = {}) {
   });
   if (o.foc) o.foc.forEach(x => { const h = (wf - 2 - (x.of - 1) * 1.5) / x.of, r1 = RF + wf / 2 - 1 - x.ln * (h + 1.5); s += `<path class="fs ${x.live ? 'live' : ''} ${hoverEv === x.ev ? 'hi' : ''}" style="--c:${x.c}${hxFill(x)}" data-ev="${x.ev}" ${x.id ? `data-act="sess-open" data-id="${x.id}" data-s="${x.i}"` : `data-act="noop" data-id="${x.ev}"`} d="${sector(r1 - h, r1, x.a, Math.max(x.a + 6, x.b))}"/>`; });
   // what really happened: focus sessions on the inner band, one colour per type of work
-  if (!o.foc) sessOn(k).forEach(x => {
-    const ty = typeOf(x.cat);
-    segsOf(x).forEach((g, i) => { const [m1, m2] = span(g, k); s += `<path class="fs ${hoverEv === 's' + x.id ? 'hi' : ''}" style="--c:${ty.c}" data-ev="s${x.id}" data-act="sess-open" data-id="${x.id}" data-s="${i}" d="${sector(RF - wf / 2 + 1, RF + wf / 2 - 1, m1, Math.max(m1 + 6, m2))}"/>`; });
+  if (!o.foc) focOn(k).forEach(({ x, i, a: m1, b: m2 }) => {
+    const ty = typeOf(x.cat); s += `<path class="fs ${hoverEv === 's' + x.id ? 'hi' : ''}" style="--c:${ty.c}" data-ev="s${x.id}" data-act="sess-open" data-id="${x.id}" data-s="${i}" d="${sector(RF - wf / 2 + 1, RF + wf / 2 - 1, m1, Math.max(m1 + 6, m2))}"/>`;
   });
-  if (isToday && !o.foc) liveSegs().filter(g => keyOf(g[0]) === k).forEach(g => { const [m1, m2] = span(g, k); s += `<path class="fs live" style="--c:${typeOf(T.cat).c}" d="${sector(RF - wf / 2 + 1, RF + wf / 2 - 1, m1, Math.max(m1 + 6, m2))}"/>`; });
+  if (!o.foc) liveOn(k).forEach(([m1, m2]) => { s += `<path class="fs live" style="--c:${typeOf(T.cat).c}" d="${sector(RF - wf / 2 + 1, RF + wf / 2 - 1, m1, Math.max(m1 + 6, m2))}"/>`; });
   if (isToday) {
     const an = ang(nm), [hx1, hy1] = pt(RF - wf / 2 - 3, an), [hx2, hy2] = pt(195, an), [dx, dy] = pt(195, an);
     s += `<line class="hand" x1="${hx1.toFixed(1)}" y1="${hy1.toFixed(1)}" x2="${hx2.toFixed(1)}" y2="${hy2.toFixed(1)}"/><circle class="nowdot" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="4.5"/>`;
@@ -239,10 +238,10 @@ const HST = {
 const HSTN = { free: 'Free time', left: 'Day left', habits: 'Habits', streak: 'Journal streak', focus: 'Focus today', week: 'Focus this week', water: 'Water', sleep: 'Sleep', goal: 'Nearest goal' };
 function handStrip(k) {
   const st = SET(), d = DAY(k), out = [];
-  if (st.hcheck) out.push(`<div class="hs hs-mood"><small>${d.mood != null ? 'Feeling ' + MOODS[d.mood].toLowerCase() : 'How are you?'}</small><div class="mm">${[0, 1, 2, 3, 4].map(i => `<button class="${d.mood === i ? 'on' : ''}" data-act="mood" data-k="${k}" data-v="${i}" title="${MOODS[i]}" aria-label="Mood: ${MOODS[i]}">${moon(MOON_F[i], 24)}</button>`).join('')}</div></div>
-    <div class="hs hs-en"><small>${d.energy ? 'Energy: ' + ENERGY[d.energy - 1].toLowerCase() : 'Energy'}</small><div class="ee">${[1, 2, 3, 4, 5].map(i => `<button class="${d.energy >= i ? 'lit' : ''}" style="--h:${30 + i * 14}%" data-act="day-scale" data-k="${k}" data-f="energy" data-v="${i}" title="${ENERGY[i - 1]}" aria-label="Energy: ${ENERGY[i - 1]}"></button>`).join('')}</div></div>`);
+  if (st.hcheck) out.push(`<div class="hs hs-mood"><small>${d.mood != null ? 'Feeling ' + MOODS[d.mood].toLowerCase() : 'How are you?'}</small><div class="mm" data-slide>${[0, 1, 2, 3, 4].map(i => `<button class="${d.mood === i ? 'on' : ''}" data-act="mood" data-k="${k}" data-v="${i}" title="${MOODS[i]}" aria-label="Mood: ${MOODS[i]}">${moon(MOON_F[i], 24)}</button>`).join('')}</div></div>
+    <div class="hs hs-en"><small>${d.energy ? 'Energy: ' + ENERGY[d.energy - 1].toLowerCase() : 'Energy'}</small><div class="ee" data-slide>${[1, 2, 3, 4, 5].map(i => `<button class="${d.energy >= i ? 'lit' : ''}" style="--h:${30 + i * 14}%" data-act="day-scale" data-k="${k}" data-f="energy" data-v="${i}" title="${ENERGY[i - 1]}" aria-label="Energy: ${ENERGY[i - 1]}"></button>`).join('')}</div></div>`);
   st.hstats.forEach(id => {
-    if (id === 'habits') { const hs = habDay(k); if (!hs.length) return; const n = hs.filter(h => habOn(h, k)).length; out.push(`<div class="hs hs-hab"><small ${isVis('habits') ? 'data-act="go" data-v="habits" class="lk"' : ''}>Habits ${n} of ${hs.length}</small><div class="hh">${hs.slice(0, 7).map(h => `<button class="${h.days && h.days[k] ? 'on' : ''}" data-act="habit-day" data-id="${h.id}" data-k="${k}" data-tip="${esc(h.n)}" aria-label="${esc(h.n)}">${esc(h.n[0] || '·')}</button>`).join('')}</div></div>`); return; }
+    if (id === 'habits') { const hs = habDay(k); if (!hs.length) return; const n = hs.filter(h => habOn(h, k)).length; out.push(`<div class="hs hs-hab"><small ${isVis('habits') ? 'data-act="go" data-v="habits" class="lk"' : ''}>Habits ${n} of ${hs.length}</small><div class="hh">${hs.slice(0, 7).map(h => `<button class="${h.days && h.days[k] ? 'on' : ''}" data-hold="habit" data-act="habit-day" data-id="${h.id}" data-k="${k}" data-tip="${esc(h.n)}" aria-label="${esc(h.n)}">${esc(h.n[0] || '·')}</button>`).join('')}</div></div>`); return; }
     const f = HST[id]; if (!f) return; const x = f(k);
     out.push(`<button class="hs" ${x.act || (x.go && isVis(x.go) ? `data-act="go" data-v="${x.go}"` : 'data-act="noop"')}><b>${esc(x.b)}</b><small>${esc(tr(x.s))}</small>${x.p != null ? `<i style="width:${clamp(x.p, 0, 100).toFixed(1)}%"></i>` : ''}</button>`);
   });

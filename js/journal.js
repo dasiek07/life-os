@@ -9,6 +9,21 @@ const ENERGY = ['Drained', 'Low', 'Okay', 'Good', 'Charged'];
 const PROMPTS = PL ? ['Co sprawiło, że warto zapamiętać ten dzień?', 'Czego nowego dziś się uczysz?', 'Za co dziś czujesz wdzięczność?', 'Co odebrało Ci siły, a co ich dodało?', 'Gdyby ten dzień miał tytuł, to jaki?', 'Za co podziękujesz sobie w przyszłości?', 'Co Cię dziś zaskoczyło?', 'Kto sprawił, że ten dzień był lepszy?', 'Co można było zrobić inaczej?', 'Na co czekasz?', 'Co przyszło dziś z łatwością?', 'Co wreszcie się udało?', 'Co teraz chodzi Ci po głowie?'] : ['What made today worth remembering?', 'One thing you learned today?', 'What are you grateful for today?', 'What drained you, what charged you?', 'If today had a title, what would it be?', 'What did you do that future you will thank you for?', 'What surprised you today?', 'Who made today better?', 'What would you do differently?', 'What are you looking forward to?', 'What felt easy today?', 'What did you finally do?', 'What is on your mind right now?'];
 const promptFor = k => PROMPTS[Math.abs(Math.floor(parseKey(k) / 864e5) + (L.jShift || 0)) % PROMPTS.length];
 ACT['j-shift'] = () => { L.jShift = (L.jShift || 0) + 1; saveL(); };
+ACT['j-pick'] = el => { L.jDay = el.dataset.k; saveL(); };
+/* ---------- filling in a day: the last week on top, then mood, energy, what it was about, one sentence ---------- */
+function jWeek(k, byDate) {
+  const t = today(), end = diffDays(t, k) > 5 ? addDays(k, 3) : t;
+  return `<div class="jwk">${[...Array(7)].map((_, i) => { const d = addDays(end, i - 6), x = byDate[d] || {}, any = x.mood != null || (x.line || '').trim(); return `<button class="${d === k ? 'on' : ''} ${any ? '' : 'no'}" data-act="j-pick" data-k="${d}" ${d > t ? 'disabled' : ''} aria-label="${fmtDate(d)}"><small>${d === t ? 'Today' : DAY3[dayNo(d)]}</small>${x.mood != null ? moon(MOON_F[x.mood], 24) : `<i>${any ? '' : '+'}</i>`}</button>`; }).join('')}</div>`;
+}
+// behind the moons: the moods of the last month as hills
+function jHills(k, byDate) {
+  const v = [...Array(30)].map((_, i) => { const x = byDate[addDays(k, i - 29)]; return x && x.mood != null ? x.mood : 1.4; }), at = (i, w) => { let s = 0, n = 0; for (let j = i - w; j <= i + w; j++) if (v[j] != null) { s += v[j]; n++; } return s / n; };
+  const lay = (w, b, h) => curve(v.map((_, i) => [i / 29 * 100, b - at(i, w) / 4 * h]));
+  return `<svg class="jsk-h" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${lay(4, 31, 20)}V40H0Z"/><path class="b" d="${lay(1, 39, 20)}V40H0Z"/></svg>`;
+}
+const jParts = d => [d.mood != null, !!d.energy, !!(d.tags || []).length, !!(d.line || '').trim()];
+// the words you use most come first; the day itself does not count, so nothing jumps under your finger
+function jTags(k, d, days) { const n = {}; days.forEach(x => { if (x.date !== k && diffDays(x.date) >= -60) (x.tags || []).forEach(t => { n[t] = (n[t] || 0) + 1; }); }); return [...new Set([...SET().jtags, ...(d.tags || [])])].map((t, i) => [t, n[t] || 0, i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(x => x[0]); }
 ACT['j-edit'] = el => { L.jDay = el.dataset.k; saveL(); go('journal'); return false; };
 
 // a moon lit by fraction f (0 = new, 1 = full), waxing from the right
@@ -34,6 +49,8 @@ function checkStreak() {
 ACT.mood = el => {
   const k = el.dataset.k || today(), v = +el.dataset.v, d = DAY(k);
   setDay(k, { mood: d.mood === v ? null : v, moodAt: Date.now() });
+  // with a mouse the next thing is the sentence, so the cursor is already there (a phone would open its keyboard)
+  if (route === 'journal' && d.mood == null && !(d.line || '').trim() && matchMedia('(hover:hover)').matches) setTimeout(() => { const l = $('#view #jLine'); if (l) l.focus({ preventScroll: true }); }, 0);
 };
 INPUT['j-line'] = el => {
   const k = el.dataset.k || today();
@@ -187,15 +204,17 @@ VIEWS.journal = {
     const lineLen = (d.line || '').length;
     return `<div class="journal-page">
     <div class="jcol">
-      <section class="card j-today ${d.mood != null ? 'has-mood' : ''}">
-        <div class="ch"><h2>${k === today() ? 'Today' : fmtDate(k)}</h2>
+      <section class="card j-today ${d.mood != null ? 'has-mood' : ''}" style="--c:${d.mood != null ? GMOOD[d.mood] : '#8f97ad'}">
+        <div class="ch"><h2>${k === today() ? 'Today' : fmtDate(k)}</h2><span class="jpip" aria-hidden="true">${jParts(d).map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</span>
           <div class="daynav">${streak > 1 && k === today() ? `<span class="meta">${streak}-day streak</span>` : ''}<button class="ic" data-act="j-day" data-v="-1" aria-label="Previous day">‹</button>${k !== today() ? '<button class="ic" data-act="j-day" data-v="0">Today</button>' : ''}<button class="ic" data-act="j-day" data-v="1" ${k >= today() ? 'disabled' : ''} aria-label="Next day">›</button></div></div>
-        <div class="moons">${[0, 1, 2, 3, 4].map(i => moodBtn(i, d.mood, k)).join('')}</div>
+        ${jWeek(k, byDate)}
+        <div class="jsk">${jHills(k, byDate)}<div class="moons" data-slide>${[0, 1, 2, 3, 4].map(i => moodBtn(i, d.mood, k)).join('')}</div></div>
+        <div class="jen"><span class="jlab">Energy</span><div data-slide>${[1, 2, 3, 4, 5].map(i => `<button class="${d.energy >= i ? 'lit' : ''} ${d.energy === i ? 'on' : ''}" style="--i:${i}" data-act="day-scale" data-k="${k}" data-f="energy" data-v="${i}" aria-label="Energy: ${ENERGY[i - 1]}" aria-pressed="${d.energy === i}"><i></i><span>${ENERGY[i - 1]}</span></button>`).join('')}</div></div>
+        <div class="jab"><span class="jlab">About</span><div class="tags">${jTags(k, d, days).map(t => `<button class="tg ${(d.tags || []).includes(t) ? 'on' : ''}" data-act="j-tag" data-k="${k}" data-v="${t}">${t}</button>`).join('')}</div></div>
         ${SET().prompts ? `<div class="jpr"><label class="jprompt" for="jLine">${esc(promptFor(k))}</label><button class="ic" data-act="j-shift" title="Another question" aria-label="Another question">↻</button></div>` : ''}
         <textarea id="jLine" class="jwrite" data-in="j-line" data-k="${k}" rows="2" maxlength="280" placeholder="One honest sentence is enough.">${esc(d.line || '')}</textarea>
         <div class="jmeta"><span class="saved">${d.line ? 'saved' : ''}</span><span class="jcount">${lineLen}/280</span></div>
-        <div class="jrow"><span class="jlab">Energy</span>${charge(k, 'energy', d.energy, ENERGY)}</div>
-        <div class="jrow top"><span class="jlab">About</span><div class="tags">${[...new Set([...SET().jtags, ...(d.tags || [])])].map(t => `<button class="tg ${(d.tags || []).includes(t) ? 'on' : ''}" data-act="j-tag" data-k="${k}" data-v="${t}">${t}</button>`).join('')}</div></div>
+
         ${prev && prev.line ? `<button class="jprev" data-act="open-day" data-k="${prev.date}"><span>${k === today() ? 'Yesterday' : 'Day before'}</span><i>${esc(prev.line)}</i></button>` : ''}
       </section>
       <section class="card j-trend">
